@@ -250,6 +250,9 @@ const Profile = () => {
                   <LogOut className="h-4 w-4 mr-2" />
                   Logout
                 </Button>
+                <Button variant="ghost" className="text-muted-foreground" asChild>
+                  <Link to="/delete-account">Delete account</Link>
+                </Button>
               </div>
             </Card>
           </TabsContent>

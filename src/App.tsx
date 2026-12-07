@@ -34,6 +34,7 @@ import OrderConfirmation from "./pages/OrderConfirmation";
 import RecentlyViewed from "./pages/RecentlyViewed";
 import Offers from "./pages/Offers";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
+import DeleteAccount from "./pages/DeleteAccount";
 import TermsConditions from "./pages/TermsConditions";
 import FAQ from "./pages/FAQ";
 import CustomerDashboard from "./pages/CustomerDashboard";
@@ -145,6 +146,7 @@ const AppContent = () => {
           <Route path="/recently-viewed" element={<RecentlyViewed />} />
           <Route path="/offers" element={<Offers />} />
           <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
           <Route path="/terms" element={<TermsConditions />} />
           <Route path="/faq" element={<FAQ />} />
           <Route path="/gift-vouchers" element={<GiftVouchers />} />

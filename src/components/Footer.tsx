@@ -74,12 +74,15 @@ const Footer = () => {
           <p className="text-xs text-muted-foreground uppercase tracking-wider">
             © 2025 KV Silver Zone. All rights reserved.
           </p>
-          <div className="flex gap-8">
+          <div className="flex flex-wrap justify-center gap-x-8 gap-y-2">
             <Link to="/privacy-policy" className="text-xs text-muted-foreground hover:text-primary uppercase tracking-wider transition-colors">
               Privacy
             </Link>
             <Link to="/terms" className="text-xs text-muted-foreground hover:text-primary uppercase tracking-wider transition-colors">
               Terms
+            </Link>
+            <Link to="/delete-account" className="text-xs text-muted-foreground hover:text-primary uppercase tracking-wider transition-colors">
+              Delete account
             </Link>
             <Link to="/faq" className="text-xs text-muted-foreground hover:text-primary uppercase tracking-wider transition-colors">
               FAQ
