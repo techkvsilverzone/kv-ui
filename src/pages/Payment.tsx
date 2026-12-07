@@ -29,7 +29,7 @@ import {
   getDeliveryCharge,
 } from '@/services/deliveryConfig';
 import { addressService, type Address } from '@/services/address';
-import { computeOrderSummary, GIFT_WRAP_FEE } from '@/lib/pricing';
+import { computeOrderSummary } from '@/lib/pricing';
 import { ApiError } from '@/lib/api';
 import { validateForm, shippingAddressSchema } from '@/lib/validation';
 import { loadRazorpayScript } from '@/lib/razorpay';
@@ -63,7 +63,7 @@ const loadSavedAddress = (): ShippingAddress | null => {
 const Payment = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { totalPrice, taxableTotal, clearCart, items, giftWrap, giftMessage } = useCart();
+  const { totalPrice, taxableTotal, clearCart, items } = useCart();
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [isProcessing, setIsProcessing] = useState(false);
@@ -176,8 +176,7 @@ const Payment = () => {
     deliveryCharge,
   });
   const subtotal = summary.subtotal;
-  const totalWithTax = summary.total + (giftWrap ? GIFT_WRAP_FEE : 0);
-  const giftFields = giftWrap ? { giftWrap: true, giftMessage: giftMessage.trim().slice(0, 200) || undefined } : {};
+  const totalWithTax = summary.total;
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -236,7 +235,6 @@ const Payment = () => {
         // Full address (not just pincode) so the initial order amount already
         // includes the zone delivery charge — must match what /verify recomputes.
         shippingAddress: address,
-        ...giftFields,
       });
       setQuote(razorpayOrder);
     } catch (error) {
@@ -287,7 +285,6 @@ const Payment = () => {
                 paymentMethod: 'razorpay',
                 totalAmount: razorpayOrder.breakdown?.grandTotal ?? razorpayOrder.amount / 100,
                 couponCode: appliedCoupon || undefined,
-                ...giftFields,
               },
             });
 
@@ -450,7 +447,7 @@ const Payment = () => {
               
               <div className="space-y-4 mb-6">
                 {items.map((item) => (
-                  <div key={item.id} className="flex gap-3">
+                  <div key={`${item.id}::${item.weight}`} className="flex gap-3">
                     <img
                       src={item.image}
                       alt={item.name}
@@ -517,12 +514,6 @@ const Payment = () => {
                     <span className="text-muted-foreground">Calculated at checkout</span>
                   )}
                 </div>
-                {giftWrap && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Gift Wrapping</span>
-                    <span>{formatPrice(GIFT_WRAP_FEE)}</span>
-                  </div>
-                )}
                 <hr />
                 <div className="flex justify-between text-lg font-semibold">
                   <span>Estimated total</span>
@@ -582,12 +573,6 @@ const Payment = () => {
                 <span className="text-muted-foreground">Delivery</span>
                 {(breakdown.deliveryFee ?? 0) > 0 ? <span>{formatPrice(breakdown.deliveryFee ?? 0)}</span> : <span className="text-green-600">Free</span>}
               </div>
-              {(breakdown.giftWrapFee ?? 0) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Gift Wrapping</span>
-                  <span>{formatPrice(breakdown.giftWrapFee ?? 0)}</span>
-                </div>
-              )}
               <hr />
               <div className="flex justify-between text-base font-semibold">
                 <span>Total</span>

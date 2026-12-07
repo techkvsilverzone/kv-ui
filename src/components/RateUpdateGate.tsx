@@ -93,10 +93,13 @@ export const RateUpdateGate = ({
   staleMetals,
   userName,
   notifyNumber,
+  canUpdate = true,
 }: {
   staleMetals: Metal[];
   userName?: string;
   notifyNumber?: string;
+  /** Only admins set rates (2026-12); staff see who to ask instead of the form. */
+  canUpdate?: boolean;
 }) => {
   const metalNames = staleMetals.map((m) => METAL_META[m].label).join(' and ');
 
@@ -127,11 +130,17 @@ export const RateUpdateGate = ({
             </p>
           )}
 
-          <div className="mt-6 space-y-4">
-            {staleMetals.map((metal) => (
-              <MetalRateForm key={metal} metal={metal} />
-            ))}
-          </div>
+          {canUpdate ? (
+            <div className="mt-6 space-y-4">
+              {staleMetals.map((metal) => (
+                <MetalRateForm key={metal} metal={metal} />
+              ))}
+            </div>
+          ) : (
+            <p className="mt-6 rounded-lg border bg-muted/30 p-4 text-sm">
+              Only an admin can set today's rates. Please ask an admin to update them.
+            </p>
+          )}
 
           <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="h-3 w-3 animate-spin" />

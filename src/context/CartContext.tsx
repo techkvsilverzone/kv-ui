@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from './AuthContext';
 import type { ApiCartItem } from '@/services/cart';
@@ -99,9 +99,10 @@ export interface CartItem extends Product {
 
 interface CartContextType {
   items: CartItem[];
-  addToCart: (product: Product) => void;
-  removeFromCart: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  addToCart: (product: Product, quantity?: number) => void;
+  /** Both take the line key (`cartLineKey`): one product in two sizes is two lines. */
+  removeFromCart: (lineKey: string) => void;
+  updateQuantity: (lineKey: string, quantity: number) => void;
   clearCart: () => void;
   isCartSyncing: boolean;
   isItemUpdating: (productId: string) => boolean;
@@ -112,26 +113,18 @@ interface CartContextType {
   taxableTotal: number;
   taxAmount: number;
   totalWithTax: number;
-  /** Gift-wrap choice from the Cart page, sent to checkout (the server prices the fee). */
-  giftWrap: boolean;
-  setGiftWrap: (value: boolean | ((prev: boolean) => boolean)) => void;
-  giftMessage: string;
-  setGiftMessage: (value: string) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'kv-silver-cart';
-const GIFT_WRAP_STORAGE_KEY = 'kv-silver-gift-wrap';
 
-const getStoredGiftWrap = (): { giftWrap: boolean; giftMessage: string } => {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(GIFT_WRAP_STORAGE_KEY) || '{}');
-    return { giftWrap: parsed?.giftWrap === true, giftMessage: String(parsed?.giftMessage ?? '').slice(0, 200) };
-  } catch {
-    return { giftWrap: false, giftMessage: '' };
-  }
-};
+/** A cart line is a product at one size (weight), like the app's `productId::variantWeight`. */
+export const cartLineKey = (item: Pick<CartItem, 'id' | 'weight'>) => `${item.id}::${item.weight ?? ''}`;
+
+/** The server cart keys lines by product alone, so sizes are summed before syncing. */
+const productQuantity = (items: CartItem[], productId: string) =>
+  items.filter((i) => i.id === productId).reduce((sum, i) => sum + i.quantity, 0);
 
 const getStoredCart = (): CartItem[] => {
   try {
@@ -163,7 +156,7 @@ const toItemMap = (items: CartItem[]) =>
   }, {});
 
 const mapServerCartItem = (item: ApiCartItem, fallbackMap: Record<string, CartItem>): CartItem | null => {
-  const productRef = item.product || {};
+  const productRef = item.productId || item.product || {};
   const id = String(productRef._id || productRef.id || '');
 
   if (!id) {
@@ -178,7 +171,7 @@ const mapServerCartItem = (item: ApiCartItem, fallbackMap: Record<string, CartIt
     price: Number(productRef.price ?? fallback?.price ?? 0),
     image: normalizeImageSrc(productRef.image || fallback?.image || ''),
     category: productRef.category || fallback?.category || '',
-    weight: productRef.weight || fallback?.weight || '',
+    weight: fallback?.weight || (productRef.weight != null ? `${productRef.weight}g` : ''),
     purity: productRef.purity || fallback?.purity || '',
     description: productRef.description || fallback?.description || '',
     inStock: productRef.inStock ?? fallback?.inStock ?? true,
@@ -222,16 +215,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [items, setItems] = useState<CartItem[]>(() => getStoredCart());
   const [isCartSyncing, setIsCartSyncing] = useState(false);
   const [pendingProductIds, setPendingProductIds] = useState<string[]>([]);
-  const [giftWrap, setGiftWrap] = useState(() => getStoredGiftWrap().giftWrap);
-  const [giftMessage, setGiftMessage] = useState(() => getStoredGiftWrap().giftMessage);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(GIFT_WRAP_STORAGE_KEY, JSON.stringify({ giftWrap, giftMessage }));
-    } catch (error) {
-      console.warn('Failed to persist gift wrap choice in localStorage.', error);
-    }
-  }, [giftWrap, giftMessage]);
 
   const setItemPending = (productId: string, pending: boolean) => {
     setPendingProductIds((prevIds) => {
@@ -243,26 +226,35 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
+  // This device's cart is the source of truth (as in the app): the server cart can't hold a
+  // chosen size, so a signed-in cart is kept here too and only mirrored to the server.
   useEffect(() => {
-    if (!isAuthenticated) {
-      try {
-        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-      } catch (error) {
-        console.warn('Failed to persist cart in localStorage.', error);
-      }
-      return;
-    }
-
     try {
-      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
     } catch (error) {
-      console.warn('Failed to clear guest cart from localStorage.', error);
+      console.warn('Failed to persist cart in localStorage.', error);
     }
-  }, [items, isAuthenticated]);
+  }, [items]);
 
+  /** Mirror one product's summed quantity to the server cart (signed in, not vouchers). */
+  const syncProduct = (nextItems: CartItem[], productId: string) => {
+    if (!isAuthenticated || nextItems.some((i) => i.id === productId && i.isGiftVoucher)) return;
+    const total = productQuantity(nextItems, productId);
+    setItemPending(productId, true);
+    const request = total > 0 ? cartService.addOrUpdateItem(productId, total) : cartService.removeItem(productId);
+    void request
+      .catch((error) => cartSyncFailed('Failed to update cart', error))
+      .finally(() => setItemPending(productId, false));
+  };
+
+  const wasAuthenticated = useRef(isAuthenticated);
   useEffect(() => {
+    const signedOut = wasAuthenticated.current && !isAuthenticated;
+    wasAuthenticated.current = isAuthenticated;
     const syncCart = async () => {
       if (!isAuthenticated) {
+        // Signing out leaves nothing behind on a shared device; the account copy stays on the server.
+        if (signedOut) localStorage.removeItem(CART_STORAGE_KEY);
         const stored = getStoredCart();
         setItems(stored);
         setIsCartSyncing(false);
@@ -271,23 +263,23 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       setIsCartSyncing(true);
-      const guestItems = getStoredCart();
-      const fallbackMap = toItemMap([...items, ...guestItems]);
+      const localItems = getStoredCart();
+      const fallbackMap = toItemMap(localItems);
 
       try {
-        if (guestItems.length > 0) {
-          await Promise.all(
-            guestItems.map((item) => cartService.addOrUpdateItem(item.id, item.quantity)),
-          );
-        }
+        // Copy this device's lines up (sizes summed per product), then add any product that is
+        // only in the account's server cart (e.g. added on another device) at its base size.
+        const productIds = [...new Set(localItems.filter((i) => !i.isGiftVoucher).map((i) => i.id))];
+        await Promise.all(productIds.map((id) => cartService.addOrUpdateItem(id, productQuantity(localItems, id))));
 
         const serverCart = await cartService.getCart();
-        const mappedItems = (serverCart.items || [])
+        const remoteOnly = (serverCart.items || [])
           .map((cartItem) => mapServerCartItem(cartItem, fallbackMap))
-          .filter((cartItem): cartItem is CartItem => cartItem !== null);
+          .filter((cartItem): cartItem is CartItem => cartItem !== null && !fallbackMap[cartItem.id]);
+        const merged = [...localItems, ...remoteOnly];
 
-        setItems(mappedItems);
-        setItems(await repriceCartItems(mappedItems));
+        setItems(merged);
+        setItems(await repriceCartItems(merged));
       } catch (error) {
         cartSyncFailed('Failed to sync cart', error);
       } finally {
@@ -298,81 +290,49 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     void syncCart();
   }, [isAuthenticated]);
 
-  const addToCart = (product: Product) => {
-    let nextQuantity = 1;
-
-    setItems(prevItems => {
-      const existingItem = prevItems.find(item => item.id === product.id);
-      if (existingItem) {
-        nextQuantity = existingItem.quantity + 1;
-        return prevItems.map(item =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      nextQuantity = 1;
-      return [...prevItems, { ...product, quantity: 1 }];
-    });
-
-    if (isAuthenticated) {
-      setItemPending(product.id, true);
-      void cartService.addOrUpdateItem(product.id, nextQuantity).catch((error) => {
-        cartSyncFailed('Failed to add item to cart', error);
-      }).finally(() => {
-        setItemPending(product.id, false);
-      });
-    }
+  const addToCart = (product: Product, quantity = 1) => {
+    const key = cartLineKey(product);
+    const exists = items.some((item) => cartLineKey(item) === key);
+    const next = exists
+      ? items.map((item) => (cartLineKey(item) === key ? { ...item, quantity: item.quantity + quantity } : item))
+      : [...items, { ...product, quantity }];
+    setItems(next);
+    syncProduct(next, product.id);
   };
 
-  const removeFromCart = (productId: string) => {
-    setItems(prevItems => prevItems.filter(item => item.id !== productId));
-
-    if (isAuthenticated) {
-      setItemPending(productId, true);
-      void cartService.removeItem(productId).catch((error) => {
-        cartSyncFailed('Failed to remove item from cart', error);
-      }).finally(() => {
-        setItemPending(productId, false);
-      });
-    }
+  const removeFromCart = (lineKey: string) => {
+    const line = items.find((item) => cartLineKey(item) === lineKey);
+    if (!line) return;
+    const next = items.filter((item) => cartLineKey(item) !== lineKey);
+    setItems(next);
+    syncProduct(next, line.id);
   };
 
-  const updateQuantity = (productId: string, quantity: number) => {
+  const updateQuantity = (lineKey: string, quantity: number) => {
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(lineKey);
       return;
     }
-    setItems(prevItems =>
-      prevItems.map(item =>
-        item.id === productId ? { ...item, quantity } : item
-      )
-    );
-
-    if (isAuthenticated) {
-      setItemPending(productId, true);
-      void cartService.addOrUpdateItem(productId, quantity).catch((error) => {
-        cartSyncFailed('Failed to update cart quantity', error);
-      }).finally(() => {
-        setItemPending(productId, false);
-      });
-    }
+    const line = items.find((item) => cartLineKey(item) === lineKey);
+    if (!line) return;
+    const next = items.map((item) => (cartLineKey(item) === lineKey ? { ...item, quantity } : item));
+    setItems(next);
+    syncProduct(next, line.id);
   };
 
   const clearCart = () => {
     const existingItems = [...items];
     setItems([]);
-    setGiftWrap(false);
-    setGiftMessage('');
 
     if (isAuthenticated && existingItems.length > 0) {
-      existingItems.forEach((item) => setItemPending(item.id, true));
+      const productIds = [...new Set(existingItems.map((item) => item.id))];
+      productIds.forEach((id) => setItemPending(id, true));
       void Promise.all(
-        existingItems.map((item) =>
+        productIds.map((id) =>
           cartService
-            .removeItem(item.id)
+            .removeItem(id)
             .catch(() => undefined)
-            .finally(() => setItemPending(item.id, false)),
+            .finally(() => setItemPending(id, false)),
         ),
       ).catch((error) => {
         console.error('Failed to clear cart', error);
@@ -415,10 +375,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         taxableTotal,
         taxAmount,
         totalWithTax,
-        giftWrap,
-        setGiftWrap,
-        giftMessage,
-        setGiftMessage,
       }}
     >
       {children}

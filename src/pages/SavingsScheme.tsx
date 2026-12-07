@@ -17,7 +17,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useQuery } from '@tanstack/react-query';
 import savingsImage from '@/assets/savings-scheme.jpg';
 import { savingsService } from '@/services/savings';
-import { schemePlanService, type SchemePlan, type SchemeType } from '@/services/schemePlan';
+import { schemePlanService, isOpenAmountPlan, DEFAULT_OPEN_AMOUNT_MIN, type SchemePlan, type SchemeType } from '@/services/schemePlan';
+import { normalizeImageSrc } from '@/lib/image';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInstallmentPayment } from '@/hooks/useInstallmentPayment';
@@ -36,6 +37,10 @@ const formatPrice = (price: number) => {
   }).format(price);
 };
 
+/** Smart Plan bonus credited so far (₹; paid when the plan completes). */
+const flexibleBonus = (scheme: { payments?: { devidentAmount?: number }[] }) =>
+  (scheme.payments ?? []).reduce((sum, p) => sum + (p.devidentAmount ?? 0), 0);
+
 const STATUS_STYLES: Record<string, string> = {
   Active: 'bg-green-100 text-green-700',
   Completed: 'bg-blue-100 text-blue-700',
@@ -50,6 +55,8 @@ const SavingsScheme = () => {
   const [searchParams] = useSearchParams();
   const [selectedType, setSelectedType] = useState<SchemeType | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
+  // Open-amount plans (Gold/Silver Purchase Plans, 2026-12): the customer's own whole amount, as typed.
+  const [customAmount, setCustomAmount] = useState('');
   const [isEnrolling, setIsEnrolling] = useState(false);
   const [passbookSearch, setPassbookSearch] = useState('');
   // Item 4: per-scheme amount entry for FLEXIBLE-mode (KV Smart Purchase Plan) payments, keyed
@@ -92,9 +99,23 @@ const SavingsScheme = () => {
   }, [plans, selectedType]);
 
   const selectedPlan: SchemePlan | undefined = plans.find((p) => p.type === selectedType);
+  const openAmount = isOpenAmountPlan(selectedPlan);
+  const openAmountMin = selectedPlan?.minPaymentAmount ?? DEFAULT_OPEN_AMOUNT_MIN;
+  const openAmountError = openAmount && customAmount !== '' && selectedAmount === null
+    ? `Enter a whole amount of at least ${formatPrice(openAmountMin)}`
+    : null;
+  const selectedTier = selectedPlan?.tiers?.find((t) => t.amount === selectedAmount);
+  const hasTiers = !!selectedPlan?.tiers?.some((t) => t.goldValue != null);
+
+  const onCustomAmountChange = (value: string) => {
+    setCustomAmount(value);
+    const n = Number(value);
+    setSelectedAmount(value !== '' && Number.isInteger(n) && n >= openAmountMin ? n : null);
+  };
 
   const handleSelectPlan = (plan: SchemePlan) => {
     setSelectedType(plan.type);
+    setCustomAmount('');
     setSelectedAmount(plan.monthlyAmounts[0] ?? null);
     document.getElementById('calculator')?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -132,19 +153,18 @@ const SavingsScheme = () => {
     // Calculator panel shows a different, simpler summary for it (see JSX below).
     if (!selectedPlan || isFlexiblePlan || !selectedAmount) return null;
     const totalPaid = selectedAmount * selectedPlan.durationMonths;
-    // Diwali has no ledger-credited bonus row (bonusMonths is 0 for it) but its redemption
-    // payout formula still credits 1 month's worth of value — just via gold/silver/gifts
-    // instead of a ledger row. Treat any hamper-based plan as a 1-month bonus for display.
-    const bonusMonths = selectedPlan.hamper ? 1 : selectedPlan.bonusMonths;
+    // Older Diwali plans (no tiers) credited 1 month's worth of value through the hamper. A
+    // Deepavali tier instead promises a fixed gold value, shown separately below.
+    const bonusMonths = selectedPlan.hamper && !hasTiers ? 1 : selectedPlan.bonusMonths;
     const bonusAmount = selectedAmount * bonusMonths;
     return { totalPaid, bonusAmount, totalValue: totalPaid + bonusAmount };
-  }, [selectedPlan, selectedAmount]);
+  }, [selectedPlan, selectedAmount, hasTiers]);
 
   const benefits = [
     {
       icon: Gift,
       title: 'Choose Your Scheme',
-      description: 'Gold Purchase Plan, Silver Purchase Plan, or the Diwali hamper scheme — each with its own rules and rewards.',
+      description: 'Gold and Silver Purchase Plans, KV Gold and Silver Smart Plans, or the Deepavali Grand Savings Scheme — each with its own rewards.',
     },
     {
       icon: Shield,
@@ -153,8 +173,8 @@ const SavingsScheme = () => {
     },
     {
       icon: Calendar,
-      title: 'Fixed Monthly Amounts',
-      description: 'Pick a plan\'s published monthly amount and pay by the 10th of each month.',
+      title: 'Your Monthly Amount',
+      description: 'Choose any whole amount from ₹1,000 for the Purchase Plans, or pay any amount any time on a Smart Plan.',
     },
     {
       icon: Check,
@@ -244,7 +264,7 @@ const SavingsScheme = () => {
     <div className="min-h-screen pt-24">
       <Seo
         title="Savings Schemes"
-        description="Join KV Silver Zone's Gold Purchase Plan, Silver Purchase Plan, or Diwali savings schemes — save monthly and build your gold/silver collection. Flexible plans with transparent terms."
+        description="Join KV Silver Zone's Gold and Silver Purchase Plans, KV Gold and Silver Smart Plans, or the Deepavali Grand Savings Scheme — save monthly and build your gold/silver collection."
       />
       {/* Hero */}
       <section className="bg-primary text-primary-foreground py-10 lg:py-12">
@@ -258,7 +278,7 @@ const SavingsScheme = () => {
                 Secure Your Gold & Silver<br />Future Today
               </h1>
               <p className="text-lg opacity-80 mb-8">
-                Choose from our Gold Purchase Plan, Silver Purchase Plan, or Diwali savings schemes and build your
+                Choose from our Purchase Plans, Smart Plans or the Deepavali Grand Savings Scheme and build your
                 collection systematically — pay monthly, redeem for jewellery or a festival hamper.
               </p>
               <div className="flex flex-wrap gap-4">
@@ -349,10 +369,18 @@ const SavingsScheme = () => {
                       </div>
                       <div className="text-sm text-muted-foreground space-y-1">
                         {isFlexibleScheme ? (
-                          <div className="flex justify-between">
-                            <span>Duration</span>
-                            <span className="font-medium text-foreground">{scheme.duration} months</span>
-                          </div>
+                          <>
+                            <div className="flex justify-between">
+                              <span>Payments made</span>
+                              <span className="font-medium text-foreground">{realPaymentsCount}</span>
+                            </div>
+                            {flexibleBonus(scheme) > 0 && (
+                              <div className="flex justify-between">
+                                <span>Bonus earned</span>
+                                <span className="font-medium text-foreground">{formatPrice(flexibleBonus(scheme))}</span>
+                              </div>
+                            )}
+                          </>
                         ) : (
                           <div className="flex justify-between">
                             <span>Months paid</span>
@@ -424,7 +452,7 @@ const SavingsScheme = () => {
                         )}
                         {redemption && (
                           <div className="rounded-md bg-accent/10 p-3 text-xs space-y-1">
-                            <p className="font-medium text-foreground">Diwali Redemption Ready</p>
+                            <p className="font-medium text-foreground">Deepavali Redemption Ready</p>
                             {!!redemption.goldGrams && (
                               <p>{redemption.goldGrams}g gold ({formatPrice(redemption.goldCoinValue ?? 0)})</p>
                             )}
@@ -502,7 +530,9 @@ const SavingsScheme = () => {
                         <span className="font-medium">
                           {plan.paymentMode === 'FLEXIBLE'
                             ? `${formatPrice(plan.minPaymentAmount ?? 0)}, any time`
-                            : `${formatPrice(Math.min(...plan.monthlyAmounts))}/mo`}
+                            : isOpenAmountPlan(plan)
+                              ? `${formatPrice(plan.minPaymentAmount ?? DEFAULT_OPEN_AMOUNT_MIN)}/mo, any amount`
+                              : `${formatPrice(Math.min(...plan.monthlyAmounts))}/mo`}
                         </span>
                       </div>
                       {plan.bonusMonths > 0 ? (
@@ -513,8 +543,8 @@ const SavingsScheme = () => {
                       ) : plan.monthlyInterestPercent?.length ? (
                         <div className="text-primary">
                           <div className="flex justify-between">
-                            <span>Interest</span>
-                            <span className="font-medium">Up to {Math.max(...plan.monthlyInterestPercent)}% extra silver</span>
+                            <span>Bonus</span>
+                            <span className="font-medium">Up to {Math.max(...plan.monthlyInterestPercent)}% of what you pay</span>
                           </div>
                           <div className="mt-2 grid grid-cols-6 gap-1 text-center text-xs text-foreground">
                             {plan.monthlyInterestPercent.map((pct, i) => (
@@ -524,12 +554,12 @@ const SavingsScheme = () => {
                               </div>
                             ))}
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">Rate by the month you pay in; paid on completing the plan.</p>
+                          <p className="mt-1 text-xs text-muted-foreground">A rupee bonus on each payment, by the month you pay in; credited on completing the plan.</p>
                         </div>
                       ) : plan.hamper ? (
                         <div className="flex justify-between text-primary">
                           <span>Reward</span>
-                          <span className="font-medium">Diwali hamper</span>
+                          <span className="font-medium">Gold, silver & festival gifts</span>
                         </div>
                       ) : null}
                     </div>
@@ -570,6 +600,49 @@ const SavingsScheme = () => {
                       <p className="text-xs text-muted-foreground mt-2">
                         No fixed amount — pay as much as you like, as often as you like, once enrolled.
                       </p>
+                    </div>
+                  ) : openAmount ? (
+                    <div>
+                      <Label htmlFor="amount">Monthly Amount</Label>
+                      <Input
+                        id="amount"
+                        type="number"
+                        inputMode="numeric"
+                        min={openAmountMin}
+                        step={1}
+                        placeholder={`From ${openAmountMin}`}
+                        value={customAmount}
+                        onChange={(e) => onCustomAmountChange(e.target.value)}
+                        className="mt-2"
+                        aria-invalid={!!openAmountError}
+                      />
+                      <p className={`text-xs mt-2 ${openAmountError ? 'text-destructive' : 'text-muted-foreground'}`}>
+                        {openAmountError ?? `Any whole amount from ${formatPrice(openAmountMin)} — you pay the same amount every month.`}
+                      </p>
+                    </div>
+                  ) : hasTiers ? (
+                    <div>
+                      <Label>Choose your monthly amount</Label>
+                      <div className="mt-2 grid grid-cols-2 gap-3">
+                        {(selectedPlan?.tiers ?? []).map((tier) => (
+                          <button
+                            key={tier.amount}
+                            type="button"
+                            onClick={() => setSelectedAmount(tier.amount)}
+                            aria-pressed={selectedAmount === tier.amount}
+                            className={`rounded-lg border text-left overflow-hidden transition ${selectedAmount === tier.amount ? 'ring-2 ring-primary border-primary' : 'border-border hover:border-primary/40'}`}
+                          >
+                            {tier.imageUrl && (
+                              <img src={normalizeImageSrc(tier.imageUrl)} alt={`${formatPrice(tier.amount)} per month scheme poster`} className="w-full aspect-[4/5] object-cover" loading="lazy" />
+                            )}
+                            <div className="p-2 text-xs">
+                              <p className="font-semibold text-sm">{formatPrice(tier.amount)} / month</p>
+                              {tier.goldValue != null && <p className="text-muted-foreground">Gold worth {formatPrice(tier.goldValue)}</p>}
+                              {tier.silverGrams != null && <p className="text-muted-foreground">{tier.silverGrams} g silver</p>}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <div>
@@ -617,7 +690,9 @@ const SavingsScheme = () => {
                       </div>
                       <p className="text-sm opacity-90">
                         Pay any amount, as often as you like, within {selectedPlan?.durationMonths ?? 11} months of enrolling —
-                        every payment converts to silver grams at that day's rate. Redeemable for silver articles or bars only.
+                        every payment converts to {selectedPlan?.metal === 'GOLD' ? 'gold' : 'silver'} grams at that day's rate
+                        {selectedPlan?.monthlyInterestPercent?.length ? ', and earns a rupee bonus on the amount paid, credited when the plan completes' : ''}.
+                        Redeemable for {selectedPlan?.metal === 'GOLD' ? 'gold' : 'silver'} articles only.
                       </p>
                     </div>
                   ) : (
@@ -654,22 +729,32 @@ const SavingsScheme = () => {
                       )}
                       {selectedPlan?.hamper && (
                         <div className="text-sm opacity-90 space-y-1">
-                          <p className="opacity-80">Your redemption hamper includes:</p>
+                          <p className="opacity-80">On Deepavali you receive:</p>
                           <ul className="list-disc list-inside space-y-0.5">
-                            <li>
-                              Gold{selectedPlan.hamper.goldCoinPurity ? ` (${selectedPlan.hamper.goldCoinPurity})` : ''} worth the
-                              remaining value — however many grams that buys at redemption
-                            </li>
-                            {!!selectedPlan.hamper.silverCoinGrams && <li>{selectedPlan.hamper.silverCoinGrams}g Silver Coin</li>}
+                            {selectedTier?.goldValue != null ? (
+                              <li>Gold worth {formatPrice(selectedTier.goldValue)}, at the gold rate on the day you redeem</li>
+                            ) : (
+                              <li>
+                                Gold{selectedPlan.hamper.goldCoinPurity ? ` (${selectedPlan.hamper.goldCoinPurity})` : ''} worth the
+                                remaining value — however many grams that buys at redemption
+                              </li>
+                            )}
+                            {(selectedTier?.silverGrams ?? selectedPlan.hamper.silverCoinGrams) ? (
+                              <li>{selectedTier?.silverGrams ?? selectedPlan.hamper.silverCoinGrams} g silver</li>
+                            ) : null}
                             {selectedPlan.hamper.gifts?.map((g, i) => <li key={i}>{g}</li>)}
                           </ul>
                         </div>
                       )}
-                      <hr className="border-primary-foreground/20" />
-                      <div className="flex justify-between text-lg">
-                        <span className="font-semibold">Total Value</span>
-                        <span className="font-bold">{summary ? formatPrice(summary.totalValue) : '—'}</span>
-                      </div>
+                      {!hasTiers && (
+                        <>
+                          <hr className="border-primary-foreground/20" />
+                          <div className="flex justify-between text-lg">
+                            <span className="font-semibold">Total Value</span>
+                            <span className="font-bold">{summary ? formatPrice(summary.totalValue) : '—'}</span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -686,7 +771,7 @@ const SavingsScheme = () => {
                   <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
                 <p className="text-sm text-muted-foreground mt-4">
-                  * {selectedPlan?.metal ? `${selectedPlan.metal === 'GOLD' ? 'Gold' : 'Silver'} will be calculated based on the prevailing rate at the time of each payment.` : 'The gold portion of your Diwali hamper is a fixed ₹ value, converted to grams at the rate on the day of redemption — so it stays fair regardless of how gold moves.'}
+                  * {selectedPlan?.metal ? `${selectedPlan.metal === 'GOLD' ? 'Gold' : 'Silver'} will be calculated based on the prevailing rate at the time of each payment.` : 'The gold in your Deepavali scheme is a fixed ₹ value, converted to grams at the rate on the day of redemption — so it stays fair regardless of how gold moves.'}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
                   We'll text a confirmation code to your phone before your enrollment goes through.
@@ -733,9 +818,9 @@ const SavingsScheme = () => {
           <div className="max-w-4xl mx-auto">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
               {[
-                { step: '01', title: 'Choose', desc: 'Pick the Gold Purchase Plan, Silver Purchase Plan, or the Diwali scheme and a monthly amount' },
+                { step: '01', title: 'Choose', desc: 'Pick a Purchase Plan, a Smart Plan or the Deepavali scheme, and your amount' },
                 { step: '02', title: 'Save', desc: 'Pay your installments monthly via Razorpay, or in cash at the shop' },
-                { step: '03', title: 'Earn', desc: 'The Gold and Silver Purchase Plans get a bonus month; the Diwali scheme gets a festival hamper' },
+                { step: '03', title: 'Earn', desc: 'Purchase Plans get a bonus month, Smart Plans a bonus on what you pay, and Deepavali gold, silver and gifts' },
                 { step: '04', title: 'Redeem', desc: 'Exchange your accumulated value for jewellery, coins, or the hamper — goods only, never cash' },
               ].map((item, index) => (
                 <div key={index} className="text-center">
@@ -762,7 +847,7 @@ const SavingsScheme = () => {
               {[
                 {
                   q: 'What monthly amounts can I choose?',
-                  a: 'Each scheme publishes a fixed set of monthly amounts — pick the one that suits you when enrolling. Amounts can\'t be changed mid-scheme.',
+                  a: 'Gold and Silver Purchase Plans take any whole amount from ₹1,000 a month; the Deepavali scheme has four amounts (₹3,000, ₹5,000, ₹10,000, ₹15,000); Smart Plans take any amount, any time. A monthly amount can\'t be changed mid-scheme.',
                 },
                 {
                   q: 'What happens if I miss a payment?',
@@ -774,7 +859,7 @@ const SavingsScheme = () => {
                 },
                 {
                   q: 'How is the bonus calculated?',
-                  a: 'The Gold Purchase Plan and Silver Purchase Plan credit one bonus month\'s value (in grams, at that day\'s rate) automatically once you complete all 11 real installments. The Diwali scheme has no bonus month — instead you receive the fixed festival hamper.',
+                  a: 'The Gold and Silver Purchase Plans credit one bonus month\'s value (in grams, at that day\'s rate) once you complete all 11 installments. The KV Gold and Silver Smart Plans add a rupee bonus on each payment — a % of the amount paid, set by the month you pay in — credited when the plan completes. The Deepavali scheme gives the gold, silver and gifts shown for your amount.',
                 },
                 {
                   q: 'Can I pay in cash instead of online?',

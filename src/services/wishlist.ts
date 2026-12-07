@@ -1,6 +1,7 @@
 import { api } from '@/lib/api';
 import { normalizeImageSrc } from '@/lib/image';
 import type { Product } from '@/context/CartContext';
+import { productService } from '@/services/product';
 
 interface WishlistProductRef {
   _id?: string;
@@ -81,6 +82,15 @@ export const wishlistService = {
     return items
       .map((item) => mapWishlistProduct(item))
       .filter((product): product is Product => product !== null);
+  },
+
+  /**
+   * The wishlist with each product fetched live from `/products/:id`, so cards show today's
+   * price (the wishlist endpoint carries only the stored listed price, as the app also found).
+   */
+  getWishlistProductsLive: async (): Promise<Product[]> => {
+    const products = await wishlistService.getWishlistProducts();
+    return Promise.all(products.map((p) => productService.getProductById(p.id).catch(() => p)));
   },
 
   addItem: async (productId: string): Promise<void> => {

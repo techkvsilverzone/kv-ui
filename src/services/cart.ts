@@ -7,14 +7,16 @@ interface CartProductRef {
   price?: number;
   image?: string;
   category?: string;
-  weight?: string;
+  weight?: string | number;
   purity?: string;
   description?: string;
   inStock?: boolean;
 }
 
 export interface ApiCartItem {
-  product: CartProductRef;
+  /** The server sends the product under `productId`; `product` is the pre-PostgreSQL key. */
+  productId?: CartProductRef;
+  product?: CartProductRef;
   quantity: number;
 }
 

@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, API_URL } from '../lib/api';
 import { ApiError } from '../lib/api';
 import type { Product } from '../context/CartContext';
 import { normalizeOrder, type Order } from './order';
@@ -182,9 +182,12 @@ export const adminService = {
     return normalizeOrder(await api.post<Order>('/admin/offline-sales', payload));
   },
 
-  deleteOrder: async (id: string): Promise<void> => {
-    return api.delete<void>(`/admin/orders/${id}`);
-  },
+  /** Activity workbook download link (the session cookie authorises it, like the return videos). */
+  activityReportUrl: (from: string, to: string): string =>
+    `${API_URL}/admin/reports/activity?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+
+  sendActivityReport: async (from: string, to: string): Promise<{ emailedTo: string[]; whatsappSent: boolean; summary: string }> =>
+    api.post('/admin/reports/activity/send', { from, to }),
 
   deleteUser: async (id: string): Promise<void> => {
     return api.delete<void>(`/admin/users/${id}`);

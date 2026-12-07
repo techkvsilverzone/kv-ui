@@ -35,6 +35,8 @@ export interface MaturityBenefits {
   /** ₹ value of the gold portion of the payout. For DIWALI this is computed at redemption
    * (totalPaid + 1 bonus month, minus giftsValue and the silver coin's value) — NOT set until
    * an admin runs the redemption compute action once the scheme is Completed. */
+  /** Deepavali tiers: the gold ₹ value promised at enrolment (older schemes: unset). */
+  fixedGoldValue?: number | null;
   goldCoinValue?: number;
   /** Grams of gold `goldCoinValue` bought at `goldRatePerGram` — the actual weight handed over. */
   goldGrams?: number;

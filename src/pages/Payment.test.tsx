@@ -94,7 +94,7 @@ describe('Payment (checkout) page', () => {
     Object.assign(window, { Razorpay });
     vi.mocked(paymentService.createRazorpayOrder).mockResolvedValue({
       id: 'order_1', amount: 123400, currency: 'INR', receipt: 'r', status: 'created',
-      breakdown: { subtotal: 1000, discount: 0, gstPercent: 3, taxAmount: 30, deliveryFee: 150, giftWrap: false, giftWrapFee: 0, grandTotal: 1234 },
+      breakdown: { subtotal: 1000, discount: 0, gstPercent: 3, taxAmount: 30, deliveryFee: 150, grandTotal: 1234 },
     });
     renderPayment();
 

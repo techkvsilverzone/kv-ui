@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import type { SavingsEnrollment } from '@/services/savings';
+import { BillHeader, BillFooter } from '@/components/BillParts';
 
 interface PassbookViewProps {
   scheme: SavingsEnrollment;
@@ -55,16 +56,7 @@ function buildLedgerRows(scheme: SavingsEnrollment): LedgerRow[] {
     });
 }
 
-export const ShopHeader = ({ title = 'Ledger Statement' }: { title?: string }) => (
-  <div className="text-center mb-4 pb-3 border-b-2 border-gray-800">
-    <h1 className="text-2xl font-bold tracking-wide">KV Silver Zone</h1>
-    <p className="text-xs text-gray-600 mt-1">
-      14, Rajaram St, Gnanamoorthy Nagar Extn, Town Planning Colony, Ambattur, Chennai 600053
-    </p>
-    <p className="text-xs text-gray-600">Mobile: (+91) 88256 49680</p>
-    <p className="text-sm font-semibold underline mt-2">{title}</p>
-  </div>
-);
+export const ShopHeader = ({ title = 'Passbook Statement' }: { title?: string }) => <BillHeader title={title} />;
 
 const CustomerDetails = ({
   scheme,
@@ -151,10 +143,11 @@ function DiwaliPassbook({ scheme, userName, userPhone, userAddress }: PassbookVi
         <span className="font-bold">₹{formatMoney(scheme.totalPaid)}</span>
       </div>
 
-      {mb && ((mb.gifts?.length ?? 0) > 0 || !!mb.silverGrams || redemptionComputed) && (
+      {mb && ((mb.gifts?.length ?? 0) > 0 || !!mb.silverGrams || !!mb.fixedGoldValue || redemptionComputed) && (
         <div className="mt-4 border border-gray-300 rounded p-3">
-          <h2 className="text-sm font-bold mb-2">Diwali Redemption Hamper</h2>
+          <h2 className="text-sm font-bold mb-2">Deepavali Redemption</h2>
           <ul className="text-sm space-y-1">
+            {!redemptionComputed && !!mb.fixedGoldValue && <li>Gold worth ₹{formatMoney(mb.fixedGoldValue)}</li>}
             {redemptionComputed && !!mb.goldGrams && (
               <li>
                 {formatGrams(mb.goldGrams)} Grams — Gold{mb.goldRatePerGram ? ` (₹${formatMoney(mb.goldRatePerGram)}/g)` : ''}, worth
@@ -172,7 +165,9 @@ function DiwaliPassbook({ scheme, userName, userPhone, userAddress }: PassbookVi
           </ul>
           {!redemptionComputed && (
             <p className="text-xs text-gray-500 mt-2 italic">
-              Gold value will be computed at redemption, once all installments are complete.
+              {mb.fixedGoldValue
+                ? 'The gold is weighed at the gold rate on the day you redeem.'
+                : 'Gold value will be computed at redemption, once all installments are complete.'}
             </p>
           )}
         </div>
@@ -194,9 +189,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
       return (
         <div ref={ref} className="bg-white text-gray-900 p-6 max-w-4xl mx-auto print:p-4 print:shadow-none text-sm">
           <DiwaliPassbook scheme={scheme} userName={userName} userPhone={userPhone} userAddress={userAddress} />
-          <p className="mt-4 text-xs text-gray-400 text-center print:mt-3">
-            This is a computer-generated passbook. No signature required. · KV Silver Zone
-          </p>
+          <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." />
         </div>
       );
     }
@@ -217,7 +210,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
     );
 
     const mb = scheme.maturityBenefits;
-    const hasMaturityBenefits = !!mb && (!!mb.goldCoinValue || !!mb.silverGrams || (mb.gifts?.length ?? 0) > 0);
+    const hasMaturityBenefits = !!mb && (!!mb.goldCoinValue || !!mb.fixedGoldValue || !!mb.silverGrams || (mb.gifts?.length ?? 0) > 0);
     const cancellation = scheme.cancellation;
 
     return (
@@ -296,7 +289,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
           <div className="mt-4 border border-gray-300 rounded p-3">
             <h2 className="text-sm font-bold mb-2">Maturity Benefits</h2>
             <ul className="text-sm space-y-1">
-              {!!mb?.goldCoinValue && <li>₹{formatMoney(mb.goldCoinValue)} — Gold Coin</li>}
+              {!!(mb?.goldCoinValue ?? mb?.fixedGoldValue) && <li>₹{formatMoney((mb?.goldCoinValue ?? mb?.fixedGoldValue)!)} — Gold</li>}
               {!!mb?.silverGrams && <li>{formatGrams(mb.silverGrams)} Grams — Silver Coin/Article</li>}
               {mb?.gifts?.map((gift, i) => <li key={i}>{gift}</li>)}
             </ul>
@@ -325,9 +318,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
         )}
 
         {/* Footer */}
-        <p className="mt-4 text-xs text-gray-400 text-center print:mt-3">
-          This is a computer-generated passbook. No signature required. · KV Silver Zone
-        </p>
+        <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." />
       </div>
     );
   },

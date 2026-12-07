@@ -193,7 +193,6 @@ const Contact = () => {
                           <SelectItem value="order">Order Inquiry</SelectItem>
                           <SelectItem value="product">Product Question</SelectItem>
                           <SelectItem value="savings">Savings Scheme</SelectItem>
-                          <SelectItem value="return">Returns & Exchange</SelectItem>
                           <SelectItem value="other">Other</SelectItem>
                         </SelectContent>
                       </Select>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -34,6 +34,7 @@ import {
   ChevronsUpDown,
   Search as SearchIcon,
   Store,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -84,7 +85,7 @@ import { authService } from '@/services/auth';
 import { productService } from '@/services/product';
 import { savingsService } from '@/services/savings';
 import type { SavingsEnrollment, SavingsAdminUpdatePayload } from '@/services/savings';
-import type { SchemePlan, SchemePlanInput, SchemeType } from '@/services/schemePlan';
+import type { SchemePlan, SchemePlanInput, SchemeTier, SchemeType } from '@/services/schemePlan';
 import type { UserIdProof } from '@/services/idProof';
 import { normalizeImageSrc } from '@/lib/image';
 import { couponService, type CreateCouponPayload } from '@/services/coupon';
@@ -93,8 +94,11 @@ import { API_URL } from '@/lib/api';
 import { silverRateService, type UpdateSilverRatePayload } from '@/services/silverRate';
 import { goldRateService } from '@/services/goldRate';
 import { RateUpdateGate } from '@/components/RateUpdateGate';
+import { Checkbox } from '@/components/ui/checkbox';
 import OfflineSalePanel from '@/components/admin/OfflineSalePanel';
 import PrintInvoiceButton from '@/components/admin/PrintInvoiceButton';
+import PassbookView from '@/components/PassbookView';
+import { BillActions } from '@/components/BillParts';
 import { computeRateBlock, resolveRateBlock, latestRateDate } from '@/lib/rateFreshness';
 import { rateStatusService } from '@/services/rateStatus';
 import { inventoryService } from '@/services/inventory';
@@ -112,10 +116,11 @@ import { Badge } from '@/components/ui/badge';
 const SCHEME_TYPE_LABELS: Record<string, string> = {
   GOLD_11_1: 'Gold Purchase Plan',
   SILVER_11_1: 'Silver Purchase Plan',
-  DIWALI: 'Diwali',
+  DIWALI: 'Deepavali',
   GOLD_INCOME: 'Gold Income',
   SILVER_DEPOSIT: 'Silver Deposit',
-  SILVER_SMART: 'KV Smart Purchase Plan',
+  SILVER_SMART: 'KV Silver Smart Plan',
+  GOLD_SMART: 'KV Gold Smart Plan',
 };
 
 /** Reconciled union of the material dropdown's previously-divergent create/edit fallback lists. */
@@ -453,7 +458,7 @@ const Admin = () => {
   const { '*': tabParam } = useParams();
   const requestedTab = tabParam || 'dashboard';
   const isKnownTab = (ADMIN_TABS as readonly string[]).includes(requestedTab);
-  const ADMIN_ONLY_TABS = ['theme', 'inventory'];
+  const ADMIN_ONLY_TABS = ['theme', 'inventory', 'shipping'];
   const isTabAccessible = isKnownTab && !(ADMIN_ONLY_TABS.includes(requestedTab) && isStaffOnly);
   const activeTab: AdminTab = isTabAccessible ? (requestedTab as AdminTab) : 'dashboard';
   const [searchQuery, setSearchQuery] = useState('');
@@ -516,6 +521,10 @@ const Admin = () => {
     earlyExitPenaltyPercent: '',
     monthlyAmounts: [] as string[],
     minPaymentAmount: '',
+    // Deepavali tiers (2026-12): one row per amount with its gold value, silver grams and poster.
+    tiers: [] as { amount: string; goldValue: string; silverGrams: string; imageUrl: string }[],
+    // Smart Plans: bonus % of the amount paid, by scheme month, as "7, 7, 6, …".
+    bonusPercents: '',
     maxConsecutiveMissedMonths: '',
     hamperGoldCoinPurity: '',
     hamperSilverCoinGrams: '',
@@ -978,6 +987,38 @@ const Admin = () => {
     },
   });
 
+  // Item 16 (2026-12): the activity workbook for any IST date range; it also goes out daily at 9 PM.
+  const [reportRange, setReportRange] = useState(() => {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    return { from: today, to: today };
+  });
+  const sendReportMutation = useMutation({
+    mutationFn: () => adminService.sendActivityReport(reportRange.from, reportRange.to),
+    onSuccess: (r) => toast({
+      title: 'Report sent',
+      description: `${r.emailedTo.length ? `Emailed to ${r.emailedTo.join(', ')}` : 'No admin email on file'} · WhatsApp ${r.whatsappSent ? 'sent' : 'not sent'}`,
+    }),
+    onError: (err) => toast({ variant: 'destructive', title: "Couldn't send the report", description: err instanceof ApiError ? err.message : 'Please try again.' }),
+  });
+
+  const ledgerPrintRef = useRef<HTMLDivElement>(null);
+
+  // Item 9 (2026-12): admins tick several passbooks and delete them together.
+  const [selectedSavingsIds, setSelectedSavingsIds] = useState<string[]>([]);
+  const bulkDeleteSavingsMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const results = await Promise.allSettled(ids.map((id) => adminService.deleteSavingsScheme(id)));
+      return { failed: ids.filter((_, i) => results[i].status === 'rejected') };
+    },
+    onSuccess: ({ failed }, ids) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-savings'] });
+      setSelectedSavingsIds(failed);
+      toast(failed.length
+        ? { variant: 'destructive', title: `Deleted ${ids.length - failed.length} of ${ids.length}`, description: 'The ones still ticked could not be deleted.' }
+        : { title: `${ids.length} passbook${ids.length === 1 ? '' : 's'} deleted` });
+    },
+  });
+
   const deleteSavingsMutation = useMutation({
     mutationFn: adminService.deleteSavingsScheme,
     onSuccess: () => {
@@ -1252,14 +1293,6 @@ const Admin = () => {
       toast({ title: 'Product Updated' });
     },
     onError: (err) => productSaveFailed(err, setEditServerErrs, "Couldn't save the product"),
-  });
-
-  const deleteOrderMutation = useMutation({
-    mutationFn: adminService.deleteOrder,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-      toast({ title: 'Order Deleted' });
-    },
   });
 
   const deleteUserMutation = useMutation({
@@ -1569,6 +1602,13 @@ const Admin = () => {
       earlyExitPenaltyPercent: String(plan.earlyExitPenaltyPercent ?? ''),
       monthlyAmounts: (plan.monthlyAmounts ?? []).map(String),
       minPaymentAmount: plan.minPaymentAmount != null ? String(plan.minPaymentAmount) : '',
+      tiers: (plan.tiers ?? plan.monthlyAmounts.map((amount): SchemeTier => ({ amount }))).map((t) => ({
+        amount: String(t.amount),
+        goldValue: t.goldValue != null ? String(t.goldValue) : '',
+        silverGrams: t.silverGrams != null ? String(t.silverGrams) : '',
+        imageUrl: t.imageUrl ?? '',
+      })),
+      bonusPercents: (plan.monthlyInterestPercent ?? []).join(', '),
       maxConsecutiveMissedMonths: plan.maxConsecutiveMissedMonths != null ? String(plan.maxConsecutiveMissedMonths) : '',
       hamperGoldCoinPurity: plan.hamper?.goldCoinPurity ?? '',
       hamperSilverCoinGrams: plan.hamper?.silverCoinGrams != null ? String(plan.hamper.silverCoinGrams) : '',
@@ -1714,6 +1754,7 @@ const Admin = () => {
         staleMetals={rateBlock.staleMetals}
         userName={user?.name}
         notifyNumber="+918825649680"
+        canUpdate={role === 'admin'}
       />
     );
   }
@@ -1785,11 +1826,13 @@ const Admin = () => {
               <BarChart3 className="h-4 w-4" />
               Silver Rates
             </TabsTrigger>
-            {/* Shipping config — staff can manage delivery fees */}
-            <TabsTrigger value="shipping" className="gap-2">
-              <TrendingUp className="h-4 w-4" />
-              Shipping
-            </TabsTrigger>
+            {/* Shipping, stall and invoice settings — admin only (2026-12: the API refuses staff) */}
+            {!isStaffOnly && (
+              <TabsTrigger value="shipping" className="gap-2">
+                <TrendingUp className="h-4 w-4" />
+                Shipping
+              </TabsTrigger>
+            )}
             {/* Filter config — admin and staff can customize shop filters */}
             <TabsTrigger value="filters" className="gap-2">
               <SlidersHorizontal className="h-4 w-4" />
@@ -1883,6 +1926,40 @@ const Admin = () => {
                 </Table>
               )}
             </Card>
+
+            {role === 'admin' && (
+              <Card className="p-6 mt-6">
+                <div className="flex items-center gap-2 mb-1">
+                  <FileSpreadsheet className="h-5 w-5 text-primary" />
+                  <h2 className="font-serif text-xl font-semibold">Activity Report</h2>
+                </div>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Every order (website, app, in-store), scheme entry, payment, rate and product change, one tab each. Sent to
+                  admins by email and WhatsApp every day at 9 PM.
+                </p>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <Label htmlFor="report-from">From</Label>
+                    <Input id="report-from" type="date" className="mt-1" value={reportRange.from} max={reportRange.to}
+                      onChange={(e) => setReportRange((r) => ({ ...r, from: e.target.value }))} />
+                  </div>
+                  <div>
+                    <Label htmlFor="report-to">To</Label>
+                    <Input id="report-to" type="date" className="mt-1" value={reportRange.to} min={reportRange.from}
+                      onChange={(e) => setReportRange((r) => ({ ...r, to: e.target.value }))} />
+                  </div>
+                  <Button asChild disabled={!reportRange.from || !reportRange.to}>
+                    <a href={adminService.activityReportUrl(reportRange.from, reportRange.to)} download>
+                      Download Excel
+                    </a>
+                  </Button>
+                  <Button variant="outline" onClick={() => sendReportMutation.mutate()} disabled={sendReportMutation.isPending || !reportRange.from || !reportRange.to}>
+                    {sendReportMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    Send to admins now
+                  </Button>
+                </div>
+              </Card>
+            )}
           </TabsContent>
 
           {/* ═══════ PRODUCTS ═══════ */}
@@ -2101,18 +2178,20 @@ const Admin = () => {
                             <Button variant="ghost" size="icon" onClick={() => openProductModal(product, 'edit')}>
                               <Edit className="h-4 w-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive h-8 w-8"
-                              onClick={() => {
-                                if (window.confirm('Are you sure you want to delete this product?')) {
-                                  deleteProductMutation.mutate(product.id);
-                                }
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {role === 'admin' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-destructive h-8 w-8"
+                                onClick={() => {
+                                  if (window.confirm('Are you sure you want to delete this product?')) {
+                                    deleteProductMutation.mutate(product.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -2375,18 +2454,6 @@ const Admin = () => {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive"
-                              onClick={() => {
-                                if (window.confirm('Delete this order? This cannot be undone.')) {
-                                  deleteOrderMutation.mutate(order.id);
-                                }
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
                             <Dialog>
                               <DialogTrigger asChild>
                                 <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order.id)}>
@@ -2531,18 +2598,20 @@ const Admin = () => {
                             >
                               <Edit className="h-4 w-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="text-destructive"
-                              onClick={() => {
-                                if (window.confirm(`Delete customer "${u.name}"? This cannot be undone.`)) {
-                                  deleteUserMutation.mutate(u.id);
-                                }
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {role === 'admin' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-destructive"
+                                onClick={() => {
+                                  if (window.confirm(`Delete customer "${u.name}"? This cannot be undone.`)) {
+                                    deleteUserMutation.mutate(u.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -2723,7 +2792,23 @@ const Admin = () => {
             <Card className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="font-serif text-xl font-semibold">Savings Scheme Enrollments</h2>
-                <Select value={schemeTypeFilter} onValueChange={setSchemeTypeFilter}>
+                <div className="flex items-center gap-2">
+                {role === 'admin' && selectedSavingsIds.length > 0 && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    disabled={bulkDeleteSavingsMutation.isPending}
+                    onClick={() => {
+                      if (window.confirm(`Delete ${selectedSavingsIds.length} selected passbook${selectedSavingsIds.length === 1 ? '' : 's'}? This cannot be undone.`)) {
+                        bulkDeleteSavingsMutation.mutate(selectedSavingsIds);
+                      }
+                    }}
+                  >
+                    {bulkDeleteSavingsMutation.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
+                    Delete selected ({selectedSavingsIds.length})
+                  </Button>
+                )}
+                <Select value={schemeTypeFilter} onValueChange={(v) => { setSchemeTypeFilter(v); setSelectedSavingsIds([]); }}>
                   <SelectTrigger className="w-44"><SelectValue placeholder="Filter type" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Types</SelectItem>
@@ -2732,6 +2817,7 @@ const Admin = () => {
                     ))}
                   </SelectContent>
                 </Select>
+                </div>
               </div>
               {savingsLoading ? (
                 <div className="flex justify-center py-10">
@@ -2743,6 +2829,15 @@ const Admin = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      {role === 'admin' && (
+                        <TableHead className="w-10">
+                          <Checkbox
+                            aria-label="Select all passbooks"
+                            checked={filteredSavings.length > 0 && selectedSavingsIds.length === filteredSavings.length}
+                            onCheckedChange={(on) => setSelectedSavingsIds(on ? filteredSavings.map((x) => x._id) : [])}
+                          />
+                        </TableHead>
+                      )}
                       <TableHead>Passbook No.</TableHead>
                       <TableHead>User</TableHead>
                       <TableHead>Type</TableHead>
@@ -2758,7 +2853,16 @@ const Admin = () => {
                   </TableHeader>
                   <TableBody>
                     {filteredSavings.map((s) => (
-                      <TableRow key={s._id}>
+                      <TableRow key={s._id} data-state={selectedSavingsIds.includes(s._id) ? 'selected' : undefined}>
+                        {role === 'admin' && (
+                          <TableCell>
+                            <Checkbox
+                              aria-label={`Select passbook ${s.passbookNumber || s._id}`}
+                              checked={selectedSavingsIds.includes(s._id)}
+                              onCheckedChange={(on) => setSelectedSavingsIds((ids) => on ? [...ids, s._id] : ids.filter((id) => id !== s._id))}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell className="font-mono text-xs">{s.passbookNumber || '—'}</TableCell>
                         <TableCell className="font-medium">
                           {typeof s.userId === 'string' ? s.userId : s.userId?.name || s.userId?.email || '—'}
@@ -2883,7 +2987,7 @@ const Admin = () => {
                 <div className="mb-6">
                   <h2 className="font-serif text-xl font-semibold">Scheme Plans</h2>
                   <p className="text-sm text-muted-foreground mt-1">
-                    The savings scheme catalog — durations, monthly amounts, penalties, and (for Diwali) hamper &amp; settlement rules.
+                    The savings scheme catalog — durations, monthly amounts, Smart Plan bonus %, penalties, and the Deepavali tiers.
                   </p>
                 </div>
                 {schemePlansLoading ? (
@@ -2906,7 +3010,9 @@ const Admin = () => {
                               {' · '}
                               {plan.paymentMode === 'FLEXIBLE'
                                 ? `min ₹${(plan.minPaymentAmount ?? 0).toLocaleString('en-IN')}, any time × ${plan.durationMonths}mo`
-                                : `₹${plan.monthlyAmounts?.[0]?.toLocaleString('en-IN') ?? '—'}/mo × ${plan.durationMonths}mo`}
+                                : plan.monthlyAmounts.length === 0
+                                  ? `any whole amount from ₹${(plan.minPaymentAmount ?? 1000).toLocaleString('en-IN')}/mo × ${plan.durationMonths}mo`
+                                  : `₹${plan.monthlyAmounts.map((a) => a.toLocaleString('en-IN')).join(' / ')}/mo × ${plan.durationMonths}mo`}
                             </p>
                           </div>
                           <div className="flex items-center gap-4">
@@ -3116,6 +3222,23 @@ const Admin = () => {
                   Ledger — {viewingLedgerScheme?.passbookNumber || 'Passbook pending first payment'}
                 </DialogTitle>
               </DialogHeader>
+              {viewingLedgerScheme && (
+                <>
+                  <BillActions
+                    contentRef={ledgerPrintRef}
+                    filename={`KV-Silver-Zone-Passbook-${viewingLedgerScheme.passbookNumber ?? viewingLedgerScheme._id}`}
+                    printLabel="Print passbook"
+                  />
+                  <div className="hidden">
+                    <PassbookView
+                      ref={ledgerPrintRef}
+                      scheme={viewingLedgerScheme}
+                      userName={typeof viewingLedgerScheme.userId === 'object' ? viewingLedgerScheme.userId?.name : undefined}
+                      userPhone={typeof viewingLedgerScheme.userId === 'object' ? viewingLedgerScheme.userId?.phone ?? undefined : undefined}
+                    />
+                  </div>
+                </>
+              )}
               {viewingLedgerScheme && viewingLedgerScheme.schemeType === 'DIWALI' ? (() => {
                 const rows = (viewingLedgerScheme.payments ?? []);
                 const mb = viewingLedgerScheme.maturityBenefits;
@@ -3539,8 +3662,9 @@ const Admin = () => {
                 </div>
 
                 {editingSchemePlan?.paymentMode === 'FLEXIBLE' ? (
-                  // Item 4 (KV Smart Purchase Plan): no fixed denominations — instead an
-                  // admin-configurable floor a customer's own chosen amount must meet.
+                  // Smart Plans: no fixed denominations — a floor for the customer's own amount,
+                  // plus the rupee bonus table (business item 10: admin-only, % of the amount paid).
+                  <div className="space-y-4">
                   <div>
                     <Label htmlFor="schemePlanMinPayment" className="text-xs text-muted-foreground">
                       Minimum Payment (₹)
@@ -3557,14 +3681,76 @@ const Admin = () => {
                       of times, within the plan's duration.
                     </p>
                   </div>
+                  <div>
+                    <Label htmlFor="schemePlanBonusPercents" className="text-xs text-muted-foreground">
+                      Bonus % by month (comma-separated, month 1 first)
+                    </Label>
+                    <Input
+                      id="schemePlanBonusPercents"
+                      value={schemePlanForm.bonusPercents}
+                      placeholder="7, 7, 6, 6, 5, 4, 4, 3, 3, 2, 1"
+                      onChange={(e) => setSchemePlanForm({ ...schemePlanForm, bonusPercents: e.target.value })}
+                      className="mt-1"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      A payment made in scheme month N earns the Nth % of the amount paid, in rupees, credited when the plan completes.
+                    </p>
+                  </div>
+                  </div>
+                ) : editingSchemePlan?.type === 'DIWALI' ? (
+                  <div className="space-y-2">
+                    <Label className="text-xs text-muted-foreground">Tiers — monthly amount, gold value, silver grams, poster</Label>
+                    {schemePlanForm.tiers.map((tier, i) => {
+                      const setTier = (field: keyof typeof tier, value: string) =>
+                        setSchemePlanForm({
+                          ...schemePlanForm,
+                          tiers: schemePlanForm.tiers.map((t, ti) => (ti === i ? { ...t, [field]: value } : t)),
+                        });
+                      return (
+                        <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 rounded-md border p-2">
+                          <Input type="number" aria-label={`Tier ${i + 1} monthly amount`} placeholder="Monthly ₹" value={tier.amount} onChange={(e) => setTier('amount', e.target.value)} />
+                          <Input type="number" aria-label={`Tier ${i + 1} gold value`} placeholder="Gold worth ₹" value={tier.goldValue} onChange={(e) => setTier('goldValue', e.target.value)} />
+                          <Input type="number" aria-label={`Tier ${i + 1} silver grams`} placeholder="Silver g" value={tier.silverGrams} onChange={(e) => setTier('silverGrams', e.target.value)} />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove tier ${i + 1}`}
+                            onClick={() => setSchemePlanForm({ ...schemePlanForm, tiers: schemePlanForm.tiers.filter((_, ti) => ti !== i) })}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                          <Input
+                            className="col-span-3"
+                            aria-label={`Tier ${i + 1} poster path`}
+                            placeholder="Poster path, e.g. /images/products/schemes/deepavali-3000.jpg"
+                            value={tier.imageUrl}
+                            onChange={(e) => setTier('imageUrl', e.target.value)}
+                          />
+                        </div>
+                      );
+                    })}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSchemePlanForm({ ...schemePlanForm, tiers: [...schemePlanForm.tiers, { amount: '', goldValue: '', silverGrams: '', imageUrl: '' }] })}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add Tier
+                    </Button>
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     <Label className="text-xs text-muted-foreground">Monthly Amounts (₹)</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Leave the list empty to let customers choose any whole amount from the minimum below.
+                    </p>
                     {schemePlanForm.monthlyAmounts.map((amt, i) => (
                       <div key={i} className="flex gap-2">
                         <Input
                           type="number"
-                          aria-label={`Month ${i + 1} amount`}
+                          aria-label={`Amount option ${i + 1}`}
                           value={amt}
                           onChange={(e) =>
                             setSchemePlanForm({
@@ -3595,8 +3781,21 @@ const Admin = () => {
                       onClick={() => setSchemePlanForm({ ...schemePlanForm, monthlyAmounts: [...schemePlanForm.monthlyAmounts, ''] })}
                     >
                       <Plus className="h-4 w-4 mr-1" />
-                      Add Month
+                      Add Amount
                     </Button>
+                    {schemePlanForm.monthlyAmounts.length === 0 && (
+                      <div>
+                        <Label htmlFor="schemePlanOpenMin" className="text-xs text-muted-foreground">Minimum Monthly Amount (₹)</Label>
+                        <Input
+                          id="schemePlanOpenMin"
+                          type="number"
+                          placeholder="1000"
+                          value={schemePlanForm.minPaymentAmount}
+                          onChange={(e) => setSchemePlanForm({ ...schemePlanForm, minPaymentAmount: e.target.value })}
+                          className="mt-1"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -3714,10 +3913,23 @@ const Admin = () => {
                       paymentMode: editingSchemePlan.paymentMode,
                       monthlyAmounts: schemePlanForm.monthlyAmounts.filter((a) => a !== '').map(Number),
                     };
-                    if (editingSchemePlan.paymentMode === 'FLEXIBLE') {
+                    if (editingSchemePlan.paymentMode === 'FLEXIBLE' || schemePlanForm.monthlyAmounts.length === 0) {
                       payload.minPaymentAmount = schemePlanForm.minPaymentAmount ? Number(schemePlanForm.minPaymentAmount) : undefined;
                     }
+                    if (editingSchemePlan.paymentMode === 'FLEXIBLE') {
+                      const percents = schemePlanForm.bonusPercents.split(',').map((p) => p.trim()).filter(Boolean).map(Number);
+                      if (percents.some((p) => !Number.isFinite(p) || p < 0 || p > 100)) {
+                        toast({ variant: 'destructive', title: 'Bonus % must be numbers from 0 to 100, separated by commas' });
+                        return;
+                      }
+                      payload.monthlyInterestPercent = percents.length ? percents : undefined;
+                    }
                     if (editingSchemePlan.type === 'DIWALI') {
+                      delete payload.monthlyAmounts;
+                      const num = (v: string) => (v.trim() === '' ? null : Number(v));
+                      payload.tiers = schemePlanForm.tiers
+                        .filter((t) => t.amount.trim() !== '')
+                        .map((t) => ({ amount: Number(t.amount), goldValue: num(t.goldValue), silverGrams: num(t.silverGrams), imageUrl: t.imageUrl.trim() || null }));
                       payload.maxConsecutiveMissedMonths = schemePlanForm.maxConsecutiveMissedMonths
                         ? Number(schemePlanForm.maxConsecutiveMissedMonths)
                         : undefined;
@@ -3745,7 +3957,7 @@ const Admin = () => {
                 <h2 className="font-serif text-xl font-semibold">Coupons & Offers</h2>
                 <Dialog open={showAddCoupon} onOpenChange={setShowAddCoupon}>
                   <DialogTrigger asChild>
-                    <Button><Plus className="h-4 w-4 mr-2" />Create Coupon</Button>
+                    <Button className={role === 'admin' ? '' : 'hidden'}><Plus className="h-4 w-4 mr-2" />Create Coupon</Button>
                   </DialogTrigger>
                   <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
                     <DialogHeader>
@@ -3838,7 +4050,7 @@ const Admin = () => {
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+                          {role === 'admin' && <div className="flex justify-end gap-2">
                             <Button
                               variant="ghost"
                               size="icon"
@@ -3856,7 +4068,7 @@ const Admin = () => {
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
-                          </div>
+                          </div>}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -4036,9 +4248,11 @@ const Admin = () => {
               <div className="flex items-center justify-between mb-6">
                 <h2 className="font-serif text-xl font-semibold">Metal Rate Management</h2>
                 <Dialog open={showUpdateRate} onOpenChange={setShowUpdateRate}>
-                  <DialogTrigger asChild>
-                    <Button onClick={() => setRateForm((f) => ({ ...f, date: istToday() }))}><Plus className="h-4 w-4 mr-2" />Update Rate</Button>
-                  </DialogTrigger>
+                  {role === 'admin' && (
+                    <DialogTrigger asChild>
+                      <Button onClick={() => setRateForm((f) => ({ ...f, date: istToday() }))}><Plus className="h-4 w-4 mr-2" />Update Rate</Button>
+                    </DialogTrigger>
+                  )}
                   <DialogContent>
                     <DialogHeader>
                       <DialogTitle className="font-serif">Update Metal Rate</DialogTitle>
@@ -4424,7 +4638,7 @@ const Admin = () => {
                       <div key={cat.name} className="rounded-lg bg-muted/40">
                         <div className="flex items-center justify-between px-3 py-2">
                           <span className="text-sm font-medium">{cat.name}</span>
-                          <Button
+                          {role === 'admin' && <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => {
@@ -4435,14 +4649,14 @@ const Admin = () => {
                             disabled={deleteCategoryMutation.isPending}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
+                          </Button>}
                         </div>
                         {cat.subcategories.length > 0 && (
                           <div className="pl-6 pb-2 space-y-1">
                             {cat.subcategories.map((sub) => (
                               <div key={sub} className="flex items-center justify-between px-3 py-1.5 rounded-md bg-background/60">
                                 <span className="text-sm text-muted-foreground">{sub}</span>
-                                <Button
+                                {role === 'admin' && <Button
                                   variant="ghost"
                                   size="icon"
                                   onClick={() => {
@@ -4453,7 +4667,7 @@ const Admin = () => {
                                   disabled={deleteCategoryMutation.isPending}
                                 >
                                   <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                                </Button>
+                                </Button>}
                               </div>
                             ))}
                           </div>

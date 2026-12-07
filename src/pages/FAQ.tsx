@@ -56,12 +56,12 @@ const faqData: FAQCategory[] = [
       {
         question: 'Can I modify or cancel an order after placing it?',
         answer:
-          'Orders can be cancelled within 2 hours of placement by contacting our support team. Once dispatched, cancellations are not possible — you may initiate a return after delivery. For modifications, please call us immediately after ordering.',
+          'Orders can be cancelled within 2 hours of placement by contacting our support team. Once dispatched, cancellations are not possible. For modifications, please call us immediately after ordering.',
       },
       {
         question: 'Do prices include GST?',
         answer:
-          'Yes. All prices displayed on our website are inclusive of 3% GST applicable on silver jewelry as per Indian tax regulations. You will see a full breakdown on your invoice.',
+          'Product prices are shown before GST. GST (currently 3%) is added at checkout and shown in full on your invoice.',
       },
     ],
   },
@@ -91,23 +91,8 @@ const faqData: FAQCategory[] = [
     ],
   },
   {
-    category: 'Returns, Exchanges & Buyback',
+    category: 'Buyback',
     items: [
-      {
-        question: 'What is your return policy?',
-        answer:
-          'Refunds and replacements are only available for KV-fault claims — a wrong, damaged, or defective item. These must be filed within 48 hours of delivery, and we require an unedited unboxing video (filmed continuously from before opening the sealed parcel through the full reveal) sent via WhatsApp to verify the claim. Change-of-mind requests are not eligible for a refund, but may qualify for an exchange or store credit — see below. Personalized or engraved items are non-returnable.',
-      },
-      {
-        question: 'How do I initiate a return?',
-        answer:
-          'Log in to your account, go to Profile → Orders, and select "Request Return" on the delivered order. Choose whether it\'s a KV-fault claim or a change-of-mind request. For KV-fault claims, you\'ll get a reference code — WhatsApp your unboxing video with that code as the caption within 48 hours of delivery. Once verified, refunds are processed in 5–7 business days.',
-      },
-      {
-        question: 'Can I exchange for a different size or design?',
-        answer:
-          'Yes. Change-of-mind requests (wrong size, design preference, etc.) are eligible for an exchange or store credit — not a cash refund, since silver/gold value fluctuates daily. No unboxing video is required for these. Exchange shipping costs are borne by the customer for the first request; subsequent exchanges may incur additional charges.',
-      },
       {
         question: 'Do you offer a silver buyback?',
         answer:
@@ -190,7 +175,7 @@ const FAQ = () => {
     <div className="min-h-screen bg-background">
       <Seo
         title="FAQ"
-        description="Answers to common questions about KV Silver Zone — orders, silver rates, savings schemes, shipping, returns and authenticity."
+        description="Answers to common questions about KV Silver Zone — orders, silver rates, savings schemes, shipping, buyback and authenticity."
       />
       {/* Header */}
       <div className="border-b border-border">

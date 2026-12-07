@@ -1,7 +1,6 @@
 import { useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useReactToPrint } from 'react-to-print';
 import {
   Package,
   Truck,
@@ -13,13 +12,13 @@ import {
   MapPin,
   CreditCard,
   FileText,
-  Download,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/context/AuthContext';
 import { orderService } from '@/services/order';
 import InvoiceView from '@/components/InvoiceView';
+import { BillActions } from '@/components/BillParts';
 import Seo from '@/components/Seo';
 
 const statusSteps = [
@@ -33,10 +32,6 @@ const OrderTracking = () => {
   const { id } = useParams<{ id: string }>();
   const { isAuthenticated, user } = useAuth();
   const invoiceRef = useRef<HTMLDivElement>(null);
-  const handlePrintInvoice = useReactToPrint({
-    contentRef: invoiceRef,
-    documentTitle: 'KV-Silver-Zone-Invoice',
-  });
 
   const { data: orders = [], isLoading } = useQuery({
     queryKey: ['my-orders'],
@@ -248,10 +243,13 @@ const OrderTracking = () => {
                 <h3 className="font-serif text-lg font-semibold">Actions</h3>
               </div>
               <div className="space-y-2">
-                <Button className="w-full btn-shine" onClick={handlePrintInvoice}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Download Invoice
-                </Button>
+                <BillActions
+                  contentRef={invoiceRef}
+                  filename={`KV-Silver-Zone-Invoice-${order.invoiceNumber ?? order.id}`}
+                  printLabel="Print Invoice"
+                  size="default"
+                  className="[&>button]:flex-1"
+                />
                 <Button variant="outline" className="w-full" asChild>
                   <Link to="/contact">Need Help?</Link>
                 </Button>

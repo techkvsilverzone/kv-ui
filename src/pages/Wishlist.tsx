@@ -10,8 +10,8 @@ const Wishlist = () => {
   const { isAuthenticated } = useAuth();
 
   const { data: wishlistProducts = [], isLoading } = useQuery({
-    queryKey: ['wishlist-items'],
-    queryFn: wishlistService.getWishlistProducts,
+    queryKey: ['wishlist-items', 'live'],
+    queryFn: wishlistService.getWishlistProductsLive,
     enabled: isAuthenticated,
   });
 

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useReactToPrint } from 'react-to-print';
-import { CheckCircle, Package, ArrowRight, ShoppingBag, Loader2, Download, Phone } from 'lucide-react';
+import { CheckCircle, Package, ArrowRight, ShoppingBag, Loader2, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { orderService } from '@/services/order';
 import InvoiceView from '@/components/InvoiceView';
+import { BillActions } from '@/components/BillParts';
 import Seo from '@/components/Seo';
 
 const OrderConfirmation = () => {
@@ -17,10 +17,6 @@ const OrderConfirmation = () => {
   const { toast } = useToast();
   const [resending, setResending] = useState(false);
   const invoiceRef = useRef<HTMLDivElement>(null);
-  const handlePrintInvoice = useReactToPrint({
-    contentRef: invoiceRef,
-    documentTitle: 'KV-Silver-Zone-Invoice',
-  });
 
   useEffect(() => {
     if (!isAuthenticated) navigate('/login');
@@ -212,10 +208,13 @@ const OrderConfirmation = () => {
             </Link>
           )}
           {order && (
-            <Button variant="outline" onClick={handlePrintInvoice} className="w-full sm:w-auto gap-2">
-              <Download className="h-4 w-4" />
-              Download Invoice
-            </Button>
+            <BillActions
+              contentRef={invoiceRef}
+              filename={`KV-Silver-Zone-Invoice-${order.invoiceNumber ?? order.id}`}
+              printLabel="Print Invoice"
+              size="default"
+              className="justify-center"
+            />
           )}
           <Link to="/shop">
             <Button className="w-full sm:w-auto btn-shine gap-2">

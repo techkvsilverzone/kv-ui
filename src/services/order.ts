@@ -6,6 +6,8 @@ export interface OrderItem {
   price: number;
   quantity: number;
   image: string;
+  /** Grams per piece, as sold. */
+  weight?: number;
 }
 
 export interface Order {

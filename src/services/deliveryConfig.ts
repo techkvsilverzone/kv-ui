@@ -52,7 +52,7 @@ export const resolveDeliveryZone = (address: { city?: string; state?: string }):
   const city = (address.city || '').trim().toLowerCase();
   const state = (address.state || '').trim().toLowerCase();
   if (city === HOME_CITY) return 'chennai';
-  if (state === HOME_STATE) return 'otherDistrict';
+  if (state === HOME_STATE || state === 'tamilnadu') return 'otherDistrict';
   return 'otherState';
 };
 

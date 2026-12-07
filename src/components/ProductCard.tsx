@@ -205,7 +205,7 @@ const ProductCard = ({ product, onQuickView }: ProductCardProps) => {
           <span className="text-[15px] font-semibold tracking-wide text-foreground">
             {formatPrice(pricing.preGstPrice)}
           </span>
-          {product.originalPrice && (
+          {!!product.originalPrice && product.originalPrice > pricing.preGstPrice && (
             <span className="text-xs text-muted-foreground line-through decoration-muted-foreground/50">
               {formatPrice(product.originalPrice)}
             </span>

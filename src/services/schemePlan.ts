@@ -1,10 +1,10 @@
 import { api } from '../lib/api';
 
-export type SchemeType = 'GOLD_11_1' | 'SILVER_11_1' | 'DIWALI' | 'GOLD_INCOME' | 'SILVER_DEPOSIT' | 'SILVER_SMART';
+export type SchemeType = 'GOLD_11_1' | 'SILVER_11_1' | 'DIWALI' | 'GOLD_INCOME' | 'SILVER_DEPOSIT' | 'SILVER_SMART' | 'GOLD_SMART';
 export type SchemeMetal = 'GOLD' | 'SILVER';
-/** FIXED = pick one of `monthlyAmounts` at enrollment, pay it once per calendar month. FLEXIBLE
- * = "KV Smart Purchase Plan" (item 4) — pay any amount >= `minPaymentAmount`, any number of
- * times, any time within `durationMonths` of enrollment. */
+/** FIXED = one monthly amount, paid once per calendar month: one of `monthlyAmounts`, or (when
+ * that list is empty) any whole amount >= `minPaymentAmount`. FLEXIBLE = the KV Silver/Gold Smart
+ * Plans — pay any amount >= `minPaymentAmount`, any number of times, within `durationMonths`. */
 export type SchemePaymentMode = 'FIXED' | 'FLEXIBLE';
 
 export interface SchemeHamper {
@@ -19,6 +19,20 @@ export interface SchemeHamper {
   gifts?: string[];
 }
 
+/** One denomination; Deepavali tiers carry a fixed gold ₹ value, silver grams and a poster. */
+export interface SchemeTier {
+  amount: number;
+  goldValue?: number | null;
+  silverGrams?: number | null;
+  imageUrl?: string | null;
+}
+
+/** FIXED plan with no published amounts: the customer types their own whole monthly amount. */
+export const isOpenAmountPlan = (plan?: SchemePlan) =>
+  !!plan && plan.paymentMode !== 'FLEXIBLE' && plan.monthlyAmounts.length === 0;
+
+export const DEFAULT_OPEN_AMOUNT_MIN = 1000;
+
 export interface SchemePlan {
   _id: string;
   type: SchemeType;
@@ -29,11 +43,13 @@ export interface SchemePlan {
   durationMonths: number;
   bonusMonths: number;
   paymentMode: SchemePaymentMode;
-  /** FIXED plans only. */
+  /** FIXED plans: the published amounts (empty = customer picks any whole amount >= min). */
   monthlyAmounts: number[];
-  /** FLEXIBLE plans only — admin-configurable floor for a customer's self-chosen payment. */
+  /** The same amounts with tier details (Deepavali). */
+  tiers?: SchemeTier[];
+  /** Floor for a FLEXIBLE payment, or for an open-amount FIXED plan's monthly amount. */
   minPaymentAmount?: number;
-  /** FLEXIBLE plans: interest % (extra metal) for a payment made in scheme month 1, 2, … */
+  /** FLEXIBLE plans: bonus % of the amount paid, by the scheme month (1, 2, …) it is paid in. */
   monthlyInterestPercent?: number[];
   passbookPrefix: string;
   paymentDueDayOfMonth: number;

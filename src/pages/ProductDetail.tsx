@@ -166,9 +166,7 @@ const ProductDetail = () => {
     if (!product) return;
     // Add with the live pre-GST price for the selected size so the cart matches what's shown.
     const cartProduct = { ...product, price: pricing.preGstPrice, weight: displayWeight };
-    for (let i = 0; i < quantity; i++) {
-      addToCart(cartProduct);
-    }
+    addToCart(cartProduct, quantity);
     toast({
       title: 'Added to Cart',
       description: `${quantity}x ${product.name} added to cart.`,
@@ -295,13 +293,14 @@ const ProductDetail = () => {
             {/* Price */}
             <div className="flex items-center gap-4 mb-6">
               <span className="text-2xl font-semibold">{formatPrice(pricing.preGstPrice)}</span>
-              {product.originalPrice && (
+              {/* Same rule as the app: only a real discount on the price shown is struck through. */}
+              {!!product.originalPrice && product.originalPrice > pricing.preGstPrice && (
                 <>
                   <span className="text-lg text-muted-foreground line-through">
                     {formatPrice(product.originalPrice)}
                   </span>
                   <span className="text-sm text-green-600 font-medium">
-                    {Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}% off
+                    {Math.round(((product.originalPrice - pricing.preGstPrice) / product.originalPrice) * 100)}% off
                   </span>
                 </>
               )}
@@ -497,7 +496,7 @@ const ProductDetail = () => {
             </div>
 
             {/* Trust Badges */}
-            <div className="grid grid-cols-3 gap-4 pt-6 border-t border-border">
+            <div className="grid grid-cols-2 gap-4 pt-6 border-t border-border">
               <div className="flex items-center gap-2">
                 <Shield className="h-4 w-4 text-muted-foreground" />
                 <span className="text-xs text-muted-foreground">BIS Hallmarked</span>
@@ -505,10 +504,6 @@ const ProductDetail = () => {
               <div className="flex items-center gap-2">
                 <Truck className="h-4 w-4 text-muted-foreground" />
                 <span className="text-xs text-muted-foreground">Insured Shipping</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <RotateCcw className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">7-Day Returns</span>
               </div>
             </div>
           </div>
@@ -520,7 +515,7 @@ const ProductDetail = () => {
             <TabsTrigger value="reviews">
               Reviews ({reviewData?.totalReviews || 0})
             </TabsTrigger>
-            <TabsTrigger value="shipping">Shipping & Returns</TabsTrigger>
+            <TabsTrigger value="shipping">Shipping & Certification</TabsTrigger>
           </TabsList>
 
           <TabsContent value="reviews">
@@ -623,21 +618,12 @@ const ProductDetail = () => {
                 </ul>
               </div>
               <div>
-                <h3 className="font-serif text-lg font-semibold mb-2">Returns & Exchange</h3>
-                <ul className="text-sm text-muted-foreground space-y-2">
-                  <li>• Refunds for wrong/damaged/defective items — filed within 48 hrs, unboxing video required</li>
-                  <li>• Change-of-mind requests: exchange or store credit only, no video needed</li>
-                  <li>• Exchange available for size/design changes</li>
-                  <li>• Refunds processed within 5-7 business days</li>
-                  <li>• Buyback available at prevailing silver rates</li>
-                </ul>
-              </div>
-              <div>
                 <h3 className="font-serif text-lg font-semibold mb-2">Certification</h3>
                 <ul className="text-sm text-muted-foreground space-y-2">
                   <li>• All products are BIS Hallmarked for purity assurance</li>
                   <li>• Certificate of authenticity included with every purchase</li>
                   <li>• Weight verification guarantee</li>
+                  <li>• Buyback available at prevailing silver rates</li>
                 </ul>
               </div>
             </Card>

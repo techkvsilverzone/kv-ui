@@ -1,11 +1,11 @@
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useReactToPrint } from 'react-to-print';
-import { ArrowLeft, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import PassbookView from '@/components/PassbookView';
 import SchemeDetailsView from '@/components/SchemeDetailsView';
+import { BillActions } from '@/components/BillParts';
 import Seo from '@/components/Seo';
 import { useAuth } from '@/context/AuthContext';
 import { useInstallmentPayment } from '@/hooks/useInstallmentPayment';
@@ -28,7 +28,9 @@ const SavingsPlanDetails = () => {
 
   const owner = scheme && typeof scheme.userId === 'object' ? scheme.userId : undefined;
   const isOwner = !!scheme && !!user && (owner ? owner._id === user._id : scheme.userId === user._id);
-  const isFlexible = !!scheme && plans.find((p) => p.type === scheme.schemeType)?.paymentMode === 'FLEXIBLE';
+  const plan = scheme ? plans.find((p) => p.type === scheme.schemeType) : undefined;
+  const isFlexible = plan?.paymentMode === 'FLEXIBLE';
+  const bonusTable = plan?.monthlyInterestPercent ?? [];
 
   // The address is only known for the signed-in customer, so staff lookups print without it.
   const { data: myAddresses = [] } = useQuery({
@@ -48,10 +50,6 @@ const SavingsPlanDetails = () => {
   });
 
   const passbookRef = useRef<HTMLDivElement>(null);
-  const printPassbook = useReactToPrint({
-    contentRef: passbookRef,
-    documentTitle: `KV-Silver-Zone-Passbook-${passbookNumber}`,
-  });
 
   return (
     <div className="min-h-screen bg-muted/30 pb-16 pt-24">
@@ -65,10 +63,7 @@ const SavingsPlanDetails = () => {
             </Link>
           </Button>
           {scheme && (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => printPassbook()}>
-              <Printer className="h-3.5 w-3.5" />
-              Print passbook
-            </Button>
+            <BillActions contentRef={passbookRef} filename={`KV-Silver-Zone-Passbook-${passbookNumber}`} printLabel="Print passbook" />
           )}
         </div>
 
@@ -100,7 +95,7 @@ const SavingsPlanDetails = () => {
                 />
               </div>
             )}
-            {/* KV Smart Purchase Plan keeps the ledger as its main view; fixed plans only print it. */}
+            {/* The Smart Plans keep the ledger as its main view; fixed plans only print it. */}
             <div className={isFlexible ? 'overflow-x-auto rounded-xl bg-card shadow-sm' : 'hidden'}>
               <PassbookView
                 ref={passbookRef}
@@ -112,9 +107,9 @@ const SavingsPlanDetails = () => {
             </div>
             {isFlexible && (
               <p className="mt-3 text-xs text-muted-foreground">
-                Devident = monthly interest: each payment earns the % for the scheme month it was paid in (month 1–2: 7%,
-                3–4: 6%, 5: 5%, 6–7: 4%, 8–9: 3%, 10: 2%, 11: 1%) as extra silver. It is paid when the plan completes its
-                11 months and forfeited if the plan is closed early.
+                Devident = bonus in rupees: each payment earns a % of the amount paid, set by the scheme month it was paid in
+                {bonusTable.length > 0 && <> ({bonusTable.map((pct, i) => `month ${i + 1}: ${pct}%`).join(', ')})</>}. It is
+                credited when the plan completes its {scheme.duration} months and forfeited if the plan is closed early.
               </p>
             )}
           </>

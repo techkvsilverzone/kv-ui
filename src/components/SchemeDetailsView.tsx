@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { useReactToPrint } from 'react-to-print';
+import { useRef, useState } from 'react';
 import { CalendarDays, Coins, Download, Gift, Hourglass, Loader2, Scale, Store, Smartphone, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ShopHeader } from '@/components/PassbookView';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { BillActions, BillFooter, BillHeader } from '@/components/BillParts';
 import { summarizeScheme, type Installment } from '@/lib/savingsSummary';
 import type { SavingsEnrollment } from '@/services/savings';
 
@@ -70,14 +70,7 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
 
   const receiptRef = useRef<HTMLDivElement>(null);
   const [receiptFor, setReceiptFor] = useState<Installment | null>(null);
-  const printReceipt = useReactToPrint({
-    contentRef: receiptRef,
-    documentTitle: `KV-Silver-Zone-Receipt-${receiptFor?.payment.id ?? ''}`,
-    onAfterPrint: () => setReceiptFor(null),
-  });
-  useEffect(() => {
-    if (receiptFor) printReceipt();
-  }, [receiptFor, printReceipt]);
+
 
   return (
     <div className="space-y-5">
@@ -215,12 +208,19 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
         )}
       </section>
 
-      {/* Printable receipt for the chosen installment (rendered off-screen) */}
-      <div className="hidden">
+      {/* Receipt for the chosen installment, with Print and Download PDF */}
+      <Dialog open={receiptFor !== null} onOpenChange={(open) => { if (!open) setReceiptFor(null); }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="font-serif">Payment Receipt</DialogTitle>
+          </DialogHeader>
+          {receiptFor && (
+            <BillActions contentRef={receiptRef} filename={`KV-Silver-Zone-Receipt-${receiptFor.payment.id ?? ''}`} />
+          )}
         <div ref={receiptRef} className="bg-white p-6 text-sm text-gray-900">
           {receiptFor && (
             <>
-              <ShopHeader title="Payment Receipt" />
+              <BillHeader title="Payment Receipt" />
               <table className="w-full text-sm">
                 <tbody>
                   {[
@@ -260,13 +260,15 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
                   ))}
                 </tbody>
               </table>
-              <p className="mt-6 text-center text-xs text-gray-400">
-                This is a computer-generated receipt. No signature required. · KV Silver Zone
-              </p>
+              <BillFooter
+                amount={receiptFor.monthNumber === null ? receiptFor.payment.devidentAmount : receiptFor.payment.amount}
+                note="Thank you for saving with us."
+              />
             </>
           )}
         </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

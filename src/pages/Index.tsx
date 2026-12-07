@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Shield, Award, Headphones, ChevronDown, Loader2, RotateCcw, Coins, Gift, Flame } from 'lucide-react';
+import { ArrowRight, Shield, Award, Headphones, ChevronDown, Loader2, Coins, Gift, Flame } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import heroImage from '@/assets/hero-silver.jpg';
@@ -24,7 +24,6 @@ const Index = () => {
   const trustBar = [
     { icon: Award, title: '100% BIS Hallmarked', description: 'Certified Silver' },
     { icon: Shield, title: 'Insured Shipping', description: 'Every parcel fully covered' },
-    { icon: RotateCcw, title: 'Fault-Protected Returns', description: 'Video-verified, 48-hr window' },
     { icon: Headphones, title: 'Concierge Support', description: 'Dedicated relationship managers' },
   ];
 
@@ -88,7 +87,7 @@ const Index = () => {
       {/* Trust Bar */}
       <section className="border-b border-border bg-card">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-border">
+          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
             {trustBar.map((item, index) => (
               <div
                 key={index}

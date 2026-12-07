@@ -129,10 +129,11 @@ const SavingsTab = ({ schemes, isLoading }: { schemes: SavingsEnrollment[]; isLo
   const SCHEME_TYPE_LABELS: Record<string, string> = {
     GOLD_11_1: 'Gold Purchase Plan',
     SILVER_11_1: 'Silver Purchase Plan',
-    DIWALI: 'Diwali Scheme',
+    DIWALI: 'Deepavali Scheme',
     GOLD_INCOME: 'Gold Income Scheme',
     SILVER_DEPOSIT: 'Silver Deposit Scheme',
-    SILVER_SMART: 'KV Smart Purchase Plan',
+    SILVER_SMART: 'KV Silver Smart Plan',
+    GOLD_SMART: 'KV Gold Smart Plan',
   };
 
   return (

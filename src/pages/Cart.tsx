@@ -1,16 +1,13 @@
 import { Link } from 'react-router-dom';
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Loader2, Gift, MessageSquare } from 'lucide-react';
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
-import { useCart } from '@/context/CartContext';
-import { GIFT_WRAP_FEE } from '@/lib/pricing';
+import { useCart, cartLineKey } from '@/context/CartContext';
 
 
 const Cart = () => {
   const {
     items, updateQuantity, removeFromCart, totalPrice, taxAmount, totalWithTax, clearCart, isCartSyncing, isItemUpdating,
-    giftWrap, setGiftWrap, giftMessage, setGiftMessage,
   } = useCart();
 
   const hasOutOfStock = items.some((item) => !item.inStock);
@@ -69,9 +66,10 @@ const Cart = () => {
           <div className="lg:col-span-2 space-y-4">
             {items.map((item) => {
               const isUpdating = isItemUpdating(item.id) || isCartSyncing;
+              const lineKey = cartLineKey(item);
 
               return (
-                <Card key={item.id} className={`p-4 transition-opacity ${isUpdating ? 'opacity-85' : ''}`}>
+                <Card key={lineKey} className={`p-4 transition-opacity ${isUpdating ? 'opacity-85' : ''}`}>
                   <div className="flex gap-4">
                     <img
                       src={item.image}
@@ -96,7 +94,7 @@ const Cart = () => {
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={() => removeFromCart(item.id)}
+                          onClick={() => removeFromCart(lineKey)}
                           className="text-destructive hover:text-destructive"
                           disabled={isUpdating}
                           aria-label={`Remove ${item.name} from cart`}
@@ -111,7 +109,7 @@ const Cart = () => {
                             variant="outline"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                            onClick={() => updateQuantity(lineKey, item.quantity - 1)}
                             disabled={isUpdating}
                             aria-label={`Decrease quantity of ${item.name}`}
                           >
@@ -122,7 +120,7 @@ const Cart = () => {
                             variant="outline"
                             size="icon"
                             className="h-8 w-8"
-                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                            onClick={() => updateQuantity(lineKey, item.quantity + 1)}
                             disabled={isUpdating}
                             aria-label={`Increase quantity of ${item.name}`}
                           >
@@ -156,43 +154,6 @@ const Cart = () => {
               )}
             </Button>
 
-            {/* Gifting Options */}
-            <Card className="p-5 border border-border/60">
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
-                  <Gift className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
-                  <span className="font-serif text-sm font-medium text-primary">Gift Wrapping</span>
-                </div>
-                <button
-                  onClick={() => setGiftWrap((v) => !v)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${giftWrap ? 'bg-primary' : 'bg-muted-foreground/30'}`}
-                  aria-checked={giftWrap}
-                  role="switch"
-                >
-                  <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${giftWrap ? 'translate-x-4' : 'translate-x-1'}`} />
-                </button>
-              </div>
-              <p className="text-xs text-muted-foreground mb-4 ml-6">
-                Premium KV Silver gift box with ribbon — ₹{GIFT_WRAP_FEE}
-              </p>
-              {giftWrap && (
-                <div className="ml-6">
-                  <div className="flex items-center gap-1.5 mb-2">
-                    <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.5} />
-                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Personalized Message</span>
-                  </div>
-                  <Textarea
-                    placeholder="Add a heartfelt message for the recipient… (optional)"
-                    value={giftMessage}
-                    onChange={(e) => setGiftMessage(e.target.value)}
-                    maxLength={200}
-                    rows={3}
-                    className="text-sm resize-none"
-                  />
-                  <p className="text-[10px] text-muted-foreground text-right mt-1">{giftMessage.length}/200</p>
-                </div>
-              )}
-            </Card>
           </div>
 
           {/* Order Summary */}
@@ -213,16 +174,10 @@ const Cart = () => {
                   <span className="text-muted-foreground">Delivery</span>
                   <span className="text-muted-foreground">Calculated at checkout</span>
                 </div>
-                {giftWrap && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Gift Wrapping</span>
-                    <span>{formatPrice(GIFT_WRAP_FEE)}</span>
-                  </div>
-                )}
                 <hr />
                 <div className="flex justify-between text-lg font-semibold">
                   <span>Total</span>
-                  <span className="text-primary">{formatPrice(totalWithTax + (giftWrap ? GIFT_WRAP_FEE : 0))}</span>
+                  <span className="text-primary">{formatPrice(totalWithTax)}</span>
                 </div>
               </div>
 

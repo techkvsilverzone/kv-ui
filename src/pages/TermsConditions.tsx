@@ -87,27 +87,7 @@ const TermsConditions = () => (
         </p>
       </Section>
 
-      <Section title="5. Returns, Exchanges & Refunds">
-        <p>
-          Refunds or replacements are available only for <strong className="text-foreground font-medium">KV-fault
-          claims</strong> — a wrong, damaged, or defective item — filed within 48 hours of delivery. Every KV-fault
-          claim requires an unedited unboxing video, filmed continuously from before the sealed parcel is opened
-          through the full reveal, sent via WhatsApp to the number provided when the claim is filed and referenced
-          by its claim code. Claims without a matching video within the window cannot be processed.
-        </p>
-        <p>
-          <strong className="text-foreground font-medium">Change-of-mind requests</strong> (size, design preference,
-          or other non-fault reasons) are not eligible for a cash refund — silver and gold value fluctuates daily,
-          so a melt-value refund is not offered — but may qualify for an exchange or store credit, subject to
-          product availability, within 48 hours of delivery and no video is required.
-        </p>
-        <p>
-          <strong className="text-foreground font-medium">Non-Returnable Items:</strong> Personalized or engraved
-          pieces, items showing signs of wear, and items damaged due to misuse.
-        </p>
-        <p>
-          Approved refunds are processed within 5–7 business days to the original payment method.
-        </p>
+      <Section title="5. Buyback">
         <p>
           <strong className="text-foreground font-medium">Buyback Policy:</strong> KV Silver Zone offers a buyback
           option at prevailing silver rates minus applicable making charges and taxes. Buyback is at our discretion
@@ -126,10 +106,10 @@ const TermsConditions = () => (
           result in forfeiture of bonus benefits.
         </p>
         <p>
-          {"KV Smart Purchase Plan (flexible): every payment earns interest as extra silver. The rate depends on the scheme month the payment is made in, counted from the enrolment date: month 1: 7%, month 2: 7%, month 3: 6%, month 4: 6%, month 5: 5%, month 6: 4%, month 7: 4%, month 8: 3%, month 9: 3%, month 10: 2%, month 11: 1%."}
+          {"KV Silver Smart Plan and KV Gold Smart Plan (flexible): every payment earns a bonus on the amount paid, credited in rupees. The bonus % depends on the scheme month the payment is made in, counted from the enrolment date (by default month 1: 7%, month 2: 7%, month 3: 6%, month 4: 6%, month 5: 5%, month 6: 4%, month 7: 4%, month 8: 3%, month 9: 3%, month 10: 2%, month 11: 1%; the current table is shown on each plan's page)."}
         </p>
         <p>
-          {"The interest is calculated on the silver that payment buys at that day's rate. For example, ₹1,000 paid in month 1 at ₹200/g buys 5 g and earns 7% = 0.35 g. Interest is shown in the passbook as it accrues and is paid out only when the scheme completes its 11 months; it is forfeited if the scheme is closed before then."}
+          {"For example, ₹1,000 paid in month 1 earns a 7% bonus = ₹70. The bonus is shown in the passbook as it accrues and is credited only when the plan completes its 11 months; it is forfeited if the plan is closed before then."}
         </p>
       </Section>
 
