@@ -61,17 +61,19 @@ const Navbar = () => {
 
   return (
     <nav
-      className={`glass transition-all duration-500 border-b ${isScrolled
-        ? 'shadow-elegant py-2'
-        : 'py-4'
-        }`}
+      className={
+        isAdminPath
+          ? // Admin: solid bar of a fixed 72px, matching the panel's top offset (App.tsx, AdminSidebar).
+            'flex h-[72px] items-center border-b bg-background'
+          : `glass transition-all duration-500 border-b ${isScrolled ? 'shadow-elegant py-2' : 'py-4'}`
+      }
     >
       <div className="container mx-auto px-6">
         <div className="flex items-center justify-between">
 
           {/* Left Section: Logo & Mobile Menu */}
           <div className="flex-shrink-0 flex items-center justify-start gap-2 md:gap-4">
-            <Button
+            {!isAdminPath && <Button
               variant="ghost"
               size="icon"
               className="lg:hidden"
@@ -80,13 +82,13 @@ const Navbar = () => {
               aria-expanded={isMobileMenuOpen}
             >
               {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            </Button>
+            </Button>}
 
             <Link to="/" className="flex items-center gap-3 lg:gap-4 group">
               <img
                 src="/kvlogo.png"
                 alt="KV Silver Zone"
-                className="h-12 w-12 md:h-16 md:w-16 object-contain transition-transform duration-500 group-hover:scale-105"
+                className={`${isAdminPath ? 'h-12 w-12' : 'h-12 w-12 md:h-16 md:w-16'} object-contain transition-transform duration-500 group-hover:scale-105`}
               />
               <div className="hidden sm:flex flex-col justify-center leading-tight">
                 <span className="font-serif text-xl md:text-3xl font-bold text-primary tracking-wide group-hover:opacity-90 transition-opacity whitespace-nowrap">
@@ -220,8 +222,8 @@ const Navbar = () => {
           </div>
         </div>
 
-        {/* Desktop Navigation (Bottom Row - Centered) */}
-        <div className="hidden lg:flex justify-center mt-4 pb-1">
+        {/* Desktop Navigation (Bottom Row - Centered); the admin panel has its own side menu. */}
+        {!isAdminPath && <div className="hidden lg:flex justify-center mt-4 pb-1">
           <div className="flex items-center gap-8">
             {navLinks.map((link) => (
               <Link
@@ -236,10 +238,10 @@ const Navbar = () => {
               </Link>
             ))}
           </div>
-        </div>
+        </div>}
 
         {/* Mobile Menu */}
-        {isMobileMenuOpen && (
+        {isMobileMenuOpen && !isAdminPath && (
           <div className="lg:hidden py-6 border-t border-border/50 animate-fade-in bg-background">
             <div className="flex flex-col gap-1">
               {navLinks.map((link) => (
