@@ -152,7 +152,7 @@ const AppContent = () => {
         </Routes>
         </ErrorBoundary>
       </main>
-      <Footer />
+      {!isAdminPath && <Footer />}
     </div>
   );
 };

@@ -9,6 +9,21 @@ export interface InventoryTransaction {
   reason: string;
   date: string;
   performedBy?: string;
+  performedByName?: string;
+}
+
+/** One product's live stock (GET /admin/inventory/stock): kept in step with products, sales and billing by the API. */
+export interface StockRow {
+  productId: string;
+  name: string;
+  code?: string | null;
+  category?: string | null;
+  weight?: number | string | null;
+  currentStock: number;
+  threshold: number;
+  status: 'IN_STOCK' | 'LOW' | 'OUT';
+  lastMovementAt: string | null;
+  isActive?: boolean;
 }
 
 export interface StockInwardPayload {
@@ -87,6 +102,11 @@ export const inventoryService = {
       '/admin/inventory/low-stock'
     );
     return res.lowStockItems ?? [];
+  },
+
+  getStock: async (): Promise<StockRow[]> => {
+    const res = await api.get<StockRow[] | { data?: StockRow[]; stock?: StockRow[] }>('/admin/inventory/stock');
+    return Array.isArray(res) ? res : res.data ?? res.stock ?? [];
   },
 
   getSummary: async (): Promise<InventorySummary> => {

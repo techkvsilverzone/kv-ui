@@ -2,39 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  LayoutDashboard,
   Package,
   Users,
   ShoppingCart,
-  Settings,
-  TrendingUp,
-  TrendingDown,
   DollarSign,
   Eye,
   Edit,
   Trash2,
   Loader2,
-  CreditCard,
-  Tag,
-  RotateCcw,
-  BarChart3,
   Plus,
   KeyRound,
   X,
   Check,
   XCircle,
-  Palette,
   Sun,
   Moon,
-  SlidersHorizontal,
-  ClipboardList,
-  AlertCircle,
   Scale,
   History,
-  ChevronsUpDown,
-  Search as SearchIcon,
-  Store,
-  FileSpreadsheet,
+  ArrowLeft,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -48,7 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -56,20 +41,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
-import { cn } from '@/lib/utils';
 import {
   Dialog,
   DialogContent,
@@ -83,25 +54,24 @@ import { useToast } from '@/hooks/use-toast';
 import { adminService } from '@/services/admin';
 import { authService } from '@/services/auth';
 import { productService } from '@/services/product';
-import { savingsService } from '@/services/savings';
 import type { SavingsEnrollment, SavingsAdminUpdatePayload } from '@/services/savings';
-import type { SchemePlan, SchemePlanInput, SchemeTier, SchemeType } from '@/services/schemePlan';
+import type { SchemePlan, SchemePlanInput, SchemeTier } from '@/services/schemePlan';
 import type { UserIdProof } from '@/services/idProof';
 import { normalizeImageSrc } from '@/lib/image';
 import { couponService, type CreateCouponPayload } from '@/services/coupon';
-import { returnsService } from '@/services/returns';
-import { API_URL } from '@/lib/api';
 import { silverRateService, type UpdateSilverRatePayload } from '@/services/silverRate';
 import { goldRateService } from '@/services/goldRate';
 import { RateUpdateGate } from '@/components/RateUpdateGate';
-import { Checkbox } from '@/components/ui/checkbox';
 import OfflineSalePanel from '@/components/admin/OfflineSalePanel';
 import PrintInvoiceButton from '@/components/admin/PrintInvoiceButton';
+import { AdminSidebar, ADMIN_MENU, ADMIN_ONLY_TABS } from '@/components/admin/AdminSidebar';
+import InventoryPanel from '@/components/admin/InventoryPanel';
+import ReportsPanel from '@/components/admin/ReportsPanel';
+import { DataGrid, inr, shortDate } from '@/components/admin/DataGrid';
 import PassbookView from '@/components/PassbookView';
 import { BillActions } from '@/components/BillParts';
 import { computeRateBlock, resolveRateBlock, latestRateDate } from '@/lib/rateFreshness';
 import { rateStatusService } from '@/services/rateStatus';
-import { inventoryService } from '@/services/inventory';
 import { deliveryConfigService, DEFAULT_DELIVERY_CONFIG, type DeliveryConfig } from '@/services/deliveryConfig';
 import { stallConfigService, DEFAULT_STALL_CONFIG } from '@/services/stallConfig';
 import { invoiceConfigService, DEFAULT_INVOICE_CONFIG } from '@/services/invoiceConfig';
@@ -416,8 +386,8 @@ const ChargeInput = ({
 
 /** Every admin tab's route segment — 'theme' is additionally gated to non-staff at render time. */
 const ADMIN_TABS = [
-  'dashboard', 'products', 'orders', 'in-store-sale', 'customers', 'savings', 'coupons',
-  'returns', 'silver-rates', 'shipping', 'filters', 'inventory', 'theme',
+  'dashboard', 'reports', 'products', 'orders', 'in-store-sale', 'customers', 'savings', 'coupons',
+  'silver-rates', 'shipping', 'filters', 'inventory', 'theme',
 ] as const;
 type AdminTab = (typeof ADMIN_TABS)[number];
 
@@ -454,18 +424,16 @@ const Admin = () => {
     toast({ variant: 'destructive', title, description: err.message || 'Please try again.' });
   };
   const navigate = useNavigate();
-  // Route is /admin/* — the splat segment is the active tab; empty splat -> dashboard.
+  // Route is /admin/<tab>/<sub…>: the first segment picks the menu item, the rest a page inside it
+  // (e.g. /admin/products/new, /admin/orders/123).
   const { '*': tabParam } = useParams();
-  const requestedTab = tabParam || 'dashboard';
+  const [requestedTab, ...subParts] = (tabParam || 'dashboard').split('/');
+  const subPath = subParts.join('/');
   const isKnownTab = (ADMIN_TABS as readonly string[]).includes(requestedTab);
-  const ADMIN_ONLY_TABS = ['theme', 'inventory', 'shipping'];
   const isTabAccessible = isKnownTab && !(ADMIN_ONLY_TABS.includes(requestedTab) && isStaffOnly);
   const activeTab: AdminTab = isTabAccessible ? (requestedTab as AdminTab) : 'dashboard';
-  const [searchQuery, setSearchQuery] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderChannelFilter, setOrderChannelFilter] = useState<'all' | 'ONLINE' | 'OFFLINE'>('all');
-  const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
-  const [showAddProduct, setShowAddProduct] = useState(false);
   const [showAddCoupon, setShowAddCoupon] = useState(false);
   const [showUpdateRate, setShowUpdateRate] = useState(false);
 
@@ -579,37 +547,6 @@ const Admin = () => {
   });
 
   // Inventory state
-  const [showInwardModal, setShowInwardModal] = useState(false);
-  const [showOutwardModal, setShowOutwardModal] = useState(false);
-  const [showReconcileModal, setShowReconcileModal] = useState(false);
-  const [inventoryForm, setInventoryForm] = useState({ productId: '', quantity: '', reason: '' });
-  const [reconcileForm, setReconcileForm] = useState({ productId: '', physicalCount: '' });
-
-  const handleStockInward = () => {
-    if (!inventoryForm.productId || !inventoryForm.quantity) return;
-    inwardMutation.mutate({
-      productId: inventoryForm.productId,
-      quantity: Number(inventoryForm.quantity),
-      reason: inventoryForm.reason,
-    });
-  };
-
-  const handleStockOutward = () => {
-    if (!inventoryForm.productId || !inventoryForm.quantity) return;
-    outwardMutation.mutate({
-      productId: inventoryForm.productId,
-      quantity: Number(inventoryForm.quantity),
-      reason: inventoryForm.reason,
-    });
-  };
-
-  const handleReconcile = () => {
-    if (!reconcileForm.productId || !reconcileForm.physicalCount) return;
-    reconcileMutation.mutate({
-      productId: reconcileForm.productId,
-      physicalCount: Number(reconcileForm.physicalCount),
-    });
-  };
 
   const addPincodeRate = () => {
     const rate = Number(newPincode.rate);
@@ -753,15 +690,6 @@ const Admin = () => {
     meta: { errorMessage: 'Failed to load products' },
   });
 
-  // Total grams of metal currently in stock — Photo Frames aren't tracked by
-  // metal weight the way jewelry is, so they don't count toward this total.
-  const totalStockWeightGrams = useMemo(
-    () =>
-      allProducts
-        .filter((p) => p.category !== 'Photo Frames')
-        .reduce((sum, p) => sum + (p.weightInGrams || 0) * (p.stockAvailable ?? 0), 0),
-    [allProducts],
-  );
 
   const { data: allOrders = [], isLoading: ordersLoading, isError: ordersError } = useQuery({
     queryKey: ['admin-orders'],
@@ -791,7 +719,7 @@ const Admin = () => {
     meta: { errorMessage: 'Failed to load scheme plans' },
   });
 
-  // Item 2: KYC review queue — admin + staff, mirrors the return-video reconciliation queue.
+  // Item 2: KYC review queue — admin + staff.
   const { data: allIdProofs = [], isLoading: idProofsLoading, isError: idProofsError } = useQuery({
     queryKey: ['admin-id-proofs'],
     queryFn: () => adminService.getIdProofs(),
@@ -805,21 +733,6 @@ const Admin = () => {
     enabled: role === 'admin' || role === 'staff',
     meta: { errorMessage: 'Failed to load coupons' },
   });
-
-  const { data: allReturns = [], isLoading: returnsLoading, isError: returnsError } = useQuery({
-    queryKey: ['admin-returns'],
-    queryFn: returnsService.getAllReturns,
-    enabled: role === 'admin' || role === 'staff',
-    meta: { errorMessage: 'Failed to load return requests' },
-  });
-
-  const { data: unmatchedVideos = [], isLoading: unmatchedVideosLoading } = useQuery({
-    queryKey: ['admin-unmatched-return-videos'],
-    queryFn: returnsService.getUnmatchedVideos,
-    enabled: role === 'admin' || role === 'staff',
-    meta: { errorMessage: 'Failed to load unmatched return videos' },
-  });
-  const [linkVideoSelection, setLinkVideoSelection] = useState<Record<string, string>>({});
 
   const { data: silverRates = [], isLoading: ratesLoading, isError: ratesError, isSuccess: ratesSuccess } = useQuery({
     queryKey: ['admin-silver-rates'],
@@ -917,28 +830,6 @@ const Admin = () => {
     );
   }, [silverRates, goldRates]);
 
-  // Inventory is admin-only (product decision) — staff mirror admin everywhere else.
-  const { data: inventoryTransactions = [], isLoading: inventoryLoading } = useQuery({
-    queryKey: ['admin-inventory-transactions'],
-    queryFn: () => inventoryService.getTransactions(),
-    enabled: role === 'admin',
-    meta: { errorMessage: 'Failed to load inventory transactions' },
-  });
-
-  const { data: lowStockItems = [], isLoading: lowStockLoading } = useQuery({
-    queryKey: ['admin-inventory-low-stock'],
-    queryFn: inventoryService.getLowStock,
-    enabled: role === 'admin',
-    meta: { errorMessage: 'Failed to load low stock alerts' },
-  });
-
-  const { data: inventorySummary } = useQuery({
-    queryKey: ['admin-inventory-summary'],
-    queryFn: inventoryService.getSummary,
-    enabled: role === 'admin',
-    meta: { errorMessage: 'Failed to load inventory summary' },
-  });
-
   /* ── Mutations ── */
   const deleteProductMutation = useMutation({
     mutationFn: adminService.deleteProduct,
@@ -952,7 +843,7 @@ const Admin = () => {
     mutationFn: adminService.createProduct,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      setShowAddProduct(false);
+      navigate('/admin/products');
       setProductForm({ name: '', price: '', originalPrice: '', images: [], material: '', category: '', subcategory: '', tags: [], weight: '', purity: '925', description: '', inStock: true, variants: [], isFixedPrice: false, makingChargeType: 'percentage', makingChargeValue: '', wastageType: 'percentage', wastageValue: '' });
       setTagDraft('');
       setCreateTried(false);
@@ -987,19 +878,6 @@ const Admin = () => {
     },
   });
 
-  // Item 16 (2026-12): the activity workbook for any IST date range; it also goes out daily at 9 PM.
-  const [reportRange, setReportRange] = useState(() => {
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    return { from: today, to: today };
-  });
-  const sendReportMutation = useMutation({
-    mutationFn: () => adminService.sendActivityReport(reportRange.from, reportRange.to),
-    onSuccess: (r) => toast({
-      title: 'Report sent',
-      description: `${r.emailedTo.length ? `Emailed to ${r.emailedTo.join(', ')}` : 'No admin email on file'} · WhatsApp ${r.whatsappSent ? 'sent' : 'not sent'}`,
-    }),
-    onError: (err) => toast({ variant: 'destructive', title: "Couldn't send the report", description: err instanceof ApiError ? err.message : 'Please try again.' }),
-  });
 
   const ledgerPrintRef = useRef<HTMLDivElement>(null);
 
@@ -1196,28 +1074,6 @@ const Admin = () => {
     },
   });
 
-  const updateReturnMutation = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: string }) =>
-      returnsService.updateReturnStatus(id, status),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-returns'] });
-      toast({ title: 'Return Status Updated' });
-    },
-  });
-
-  const linkVideoMutation = useMutation({
-    mutationFn: ({ videoId, returnId }: { videoId: string; returnId: string }) =>
-      returnsService.linkUnmatchedVideo(videoId, returnId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-returns'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-unmatched-return-videos'] });
-      toast({ title: 'Video Linked', description: 'The video is now attached to the return request.' });
-    },
-    onError: () => {
-      toast({ title: 'Link failed', description: 'Unable to link this video.', variant: 'destructive' });
-    },
-  });
-
   // Route to the right metal: the dialog's purity dropdown offers Silver / 22K Gold,
   // so a "gold" selection must hit the gold endpoint instead of the silver one.
   const updateRateMutation = useMutation({
@@ -1241,55 +1097,15 @@ const Admin = () => {
     },
   });
 
-  const inwardMutation = useMutation({
-    mutationFn: inventoryService.recordInward,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-low-stock'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      setShowInwardModal(false);
-      setInventoryForm({ productId: '', quantity: '', reason: '' });
-      toast({ title: 'Stock Inward Recorded' });
-    },
-    onError: () => toast({ title: 'Failed to record inward', variant: 'destructive' }),
-  });
 
-  const outwardMutation = useMutation({
-    mutationFn: inventoryService.recordOutward,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-low-stock'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      setShowOutwardModal(false);
-      setInventoryForm({ productId: '', quantity: '', reason: '' });
-      toast({ title: 'Stock Outward Recorded' });
-    },
-    onError: () => toast({ title: 'Failed to record outward', variant: 'destructive' }),
-  });
 
-  const reconcileMutation = useMutation({
-    mutationFn: inventoryService.reconcile,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-summary'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-inventory-low-stock'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      setShowReconcileModal(false);
-      setReconcileForm({ productId: '', physicalCount: '' });
-      toast({ title: 'Inventory Reconciled' });
-    },
-    onError: () => toast({ title: 'Failed to reconcile', variant: 'destructive' }),
-  });
 
   const updateProductMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Parameters<typeof adminService.updateProduct>[1] }) =>
       adminService.updateProduct(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      setProductModalMode(null);
-      setEditingProduct(null);
+      navigate('/admin/products');
       toast({ title: 'Product Updated' });
     },
     onError: (err) => productSaveFailed(err, setEditServerErrs, "Couldn't save the product"),
@@ -1461,73 +1277,48 @@ const Admin = () => {
     });
   }, [invoiceConfig]);
 
-  // Searchable Product Dropdown Component
-  const ProductSearchSelect = ({ 
-    value, 
-    onValueChange, 
-    products 
-  }: { 
-    value: string; 
-    onValueChange: (val: string) => void; 
-    products: any[] 
-  }) => {
-    const [open, setOpen] = useState(false);
-    const selectedProduct = products.find((p) => p.id === value);
-
-    return (
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            className="w-full justify-between mt-1 font-normal"
-          >
-            {selectedProduct ? (
-              <span className="truncate">{selectedProduct.name}</span>
-            ) : (
-              <span className="text-muted-foreground">Select product...</span>
-            )}
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-          <Command>
-            <CommandInput placeholder="Search product name..." />
-            <CommandList>
-              <CommandEmpty>No product found.</CommandEmpty>
-              <CommandGroup>
-                {products.map((product) => (
-                  <CommandItem
-                    key={product.id}
-                    value={product.name}
-                    onSelect={() => {
-                      onValueChange(product.id === value ? "" : product.id);
-                      setOpen(false);
-                    }}
-                    className="flex items-center justify-between cursor-pointer"
-                  >
-                    <div className="flex flex-col">
-                      <span className="font-medium">{product.name}</span>
-                      <span className="text-[10px] text-muted-foreground uppercase">{product.category}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                        product.inStock ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-                      }`}>
-                        {product.inStock ? 'In Stock' : 'Out of Stock'}
-                      </span>
-                      {value === product.id && <Check className="h-4 w-4 text-primary" />}
-                    </div>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    );
+  const openProductModal = (product: typeof allProducts[0], mode: 'view' | 'edit') => {
+    setEditTried(false);
+    setEditServerErrs({});
+    setEditingProduct(product);
+    setProductModalMode(mode);
+    setEditProductForm({
+      name: product.name,
+      price: String(product.price),
+      originalPrice: product.originalPrice ? String(product.originalPrice) : '',
+      images: product.images?.length ? [...product.images] : (product.image ? [product.image] : []),
+      material: product.material || '',
+      category: product.category || '',
+      subcategory: product.subcategory || '',
+      tags: product.tags ? [...product.tags] : [],
+      weight: product.weight || '',
+      purity: product.purity || '',
+      description: product.description || '',
+      inStock: product.inStock,
+      variants: product.variants ? product.variants.map((v) => ({ ...v })) : [],
+      isFixedPrice: product.isFixedPrice ?? false,
+      makingChargeType: product.makingCharge?.type ?? 'percentage',
+      makingChargeValue: product.makingCharge ? String(product.makingCharge.value) : '',
+      wastageType: product.wastage?.type ?? 'percentage',
+      wastageValue: product.wastage ? String(product.wastage.value) : '',
+    });
+    setEditTagDraft('');
   };
+
+  // /admin/products/<id> shows a product and /admin/products/<id>/edit edits it, so pages survive a reload.
+  const routeProductId = activeTab === 'products' && subParts[0] && subParts[0] !== 'new' ? subParts[0] : undefined;
+  const routeProductMode: 'view' | 'edit' = subParts[1] === 'edit' ? 'edit' : 'view';
+  useEffect(() => {
+    if (!routeProductId) {
+      setProductModalMode(null);
+      setEditingProduct(null);
+      return;
+    }
+    if (editingProduct?.id === routeProductId && productModalMode === routeProductMode) return;
+    const product = allProducts.find((p) => p.id === routeProductId);
+    if (product) openProductModal(product, routeProductMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeProductId, routeProductMode, allProducts]);
 
   if (!isAuthenticated || (role !== 'admin' && role !== 'staff')) {
     return <Navigate to="/login" />;
@@ -1561,10 +1352,6 @@ const Admin = () => {
       maximumFractionDigits: 0,
     }).format(price);
   };
-
-  const filteredProducts = allProducts.filter((p) =>
-    p.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   const filteredOrders = allOrders.filter(
     (o) =>
@@ -1616,8 +1403,6 @@ const Admin = () => {
       hamperGifts: plan.hamper?.gifts ?? [],
     });
   };
-
-  const selectedOrderDetails = allOrders.find((o) => o.id === selectedOrder);
 
   /** Drops empty variant rows and trims fields before sending to the API. */
   const cleanVariants = (variants: ProductVariant[]): ProductVariant[] =>
@@ -1718,33 +1503,6 @@ const Admin = () => {
     });
   };
 
-  const openProductModal = (product: typeof allProducts[0], mode: 'view' | 'edit') => {
-    setEditTried(false);
-    setEditServerErrs({});
-    setEditingProduct(product);
-    setProductModalMode(mode);
-    setEditProductForm({
-      name: product.name,
-      price: String(product.price),
-      originalPrice: product.originalPrice ? String(product.originalPrice) : '',
-      images: product.images?.length ? [...product.images] : (product.image ? [product.image] : []),
-      material: product.material || '',
-      category: product.category || '',
-      subcategory: product.subcategory || '',
-      tags: product.tags ? [...product.tags] : [],
-      weight: product.weight || '',
-      purity: product.purity || '',
-      description: product.description || '',
-      inStock: product.inStock,
-      variants: product.variants ? product.variants.map((v) => ({ ...v })) : [],
-      isFixedPrice: product.isFixedPrice ?? false,
-      makingChargeType: product.makingCharge?.type ?? 'percentage',
-      makingChargeValue: product.makingCharge ? String(product.makingCharge.value) : '',
-      wastageType: product.wastage?.type ?? 'percentage',
-      wastageValue: product.wastage ? String(product.wastage.value) : '',
-    });
-    setEditTagDraft('');
-  };
 
   // Mandatory daily rate update: lock the panel for admin/staff until today's stale
   // metal rate(s) are recorded. Customers never reach this page (guarded above).
@@ -1765,94 +1523,15 @@ const Admin = () => {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
-  return (
-    <div className="min-h-screen pt-24 pb-16 bg-muted/30">
-      <div className="container mx-auto px-4">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="font-serif text-4xl font-bold text-foreground">Admin Panel</h1>
-            <p className="text-muted-foreground">
-              Welcome back, {user?.name}
-              <span className={`ml-2 inline-block text-xs px-2 py-0.5 rounded-full font-medium ${isStaffOnly ? 'bg-blue-100 text-blue-700' : 'bg-accent/20 text-primary'}`}>
-                {role}
-              </span>
-            </p>
-          </div>
-          <Button>
-            <Settings className="h-4 w-4 mr-2" />
-            Settings
-          </Button>
-        </div>
+  const activeMenuLabel = ADMIN_MENU.flatMap((g) => g.items).find((i) => i.tab === activeTab)?.label ?? 'Admin';
 
-        <Tabs
-          value={activeTab}
-          onValueChange={(value) => navigate(`/admin/${value}`)}
-          className="space-y-6"
-        >
-          <TabsList className="flex-wrap h-auto gap-1">
-            <TabsTrigger value="dashboard" className="gap-2">
-              <LayoutDashboard className="h-4 w-4" />
-              Dashboard
-            </TabsTrigger>
-            <TabsTrigger value="products" className="gap-2">
-              <Package className="h-4 w-4" />
-              Products
-            </TabsTrigger>
-            <TabsTrigger value="orders" className="gap-2">
-              <ShoppingCart className="h-4 w-4" />
-              Orders
-            </TabsTrigger>
-            <TabsTrigger value="in-store-sale" className="gap-2">
-              <Store className="h-4 w-4" />
-              In-store Sale
-            </TabsTrigger>
-            <TabsTrigger value="customers" className="gap-2">
-              <Users className="h-4 w-4" />
-              Customers
-            </TabsTrigger>
-            <TabsTrigger value="savings" className="gap-2">
-              <CreditCard className="h-4 w-4" />
-              Savings
-            </TabsTrigger>
-            <TabsTrigger value="coupons" className="gap-2">
-              <Tag className="h-4 w-4" />
-              Coupons
-            </TabsTrigger>
-            <TabsTrigger value="returns" className="gap-2">
-              <RotateCcw className="h-4 w-4" />
-              Returns
-            </TabsTrigger>
-            <TabsTrigger value="silver-rates" className="gap-2">
-              <BarChart3 className="h-4 w-4" />
-              Silver Rates
-            </TabsTrigger>
-            {/* Shipping, stall and invoice settings — admin only (2026-12: the API refuses staff) */}
-            {!isStaffOnly && (
-              <TabsTrigger value="shipping" className="gap-2">
-                <TrendingUp className="h-4 w-4" />
-                Shipping
-              </TabsTrigger>
-            )}
-            {/* Filter config — admin and staff can customize shop filters */}
-            <TabsTrigger value="filters" className="gap-2">
-              <SlidersHorizontal className="h-4 w-4" />
-              Filters
-            </TabsTrigger>
-            {/* Inventory — admin only (product decision) */}
-            {!isStaffOnly && (
-              <TabsTrigger value="inventory" className="gap-2">
-                <ClipboardList className="h-4 w-4" />
-                Inventory
-              </TabsTrigger>
-            )}
-            {/* Theme editor — admin only (financial/branding control) */}
-            {!isStaffOnly && (
-              <TabsTrigger value="theme" className="gap-2">
-                <Palette className="h-4 w-4" />
-                Theme
-              </TabsTrigger>
-            )}
-          </TabsList>
+  return (
+    <div className="flex min-h-[calc(100vh-72px)] flex-col bg-muted/30 md:flex-row">
+      <AdminSidebar activeTab={activeTab} isAdmin={!isStaffOnly} userName={user?.name} role={role} />
+      <div className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <h1 className="mb-6 font-serif text-3xl font-bold text-foreground">{activeMenuLabel}</h1>
+
+        <Tabs value={activeTab} className="space-y-6">
 
           {/* ═══════ DASHBOARD ═══════ */}
           <TabsContent value="dashboard">
@@ -1927,61 +1606,23 @@ const Admin = () => {
               )}
             </Card>
 
-            {role === 'admin' && (
-              <Card className="p-6 mt-6">
-                <div className="flex items-center gap-2 mb-1">
-                  <FileSpreadsheet className="h-5 w-5 text-primary" />
-                  <h2 className="font-serif text-xl font-semibold">Activity Report</h2>
-                </div>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Every order (website, app, in-store), scheme entry, payment, rate and product change, one tab each. Sent to
-                  admins by email and WhatsApp every day at 9 PM.
-                </p>
-                <div className="flex flex-wrap items-end gap-3">
-                  <div>
-                    <Label htmlFor="report-from">From</Label>
-                    <Input id="report-from" type="date" className="mt-1" value={reportRange.from} max={reportRange.to}
-                      onChange={(e) => setReportRange((r) => ({ ...r, from: e.target.value }))} />
-                  </div>
-                  <div>
-                    <Label htmlFor="report-to">To</Label>
-                    <Input id="report-to" type="date" className="mt-1" value={reportRange.to} min={reportRange.from}
-                      onChange={(e) => setReportRange((r) => ({ ...r, to: e.target.value }))} />
-                  </div>
-                  <Button asChild disabled={!reportRange.from || !reportRange.to}>
-                    <a href={adminService.activityReportUrl(reportRange.from, reportRange.to)} download>
-                      Download Excel
-                    </a>
-                  </Button>
-                  <Button variant="outline" onClick={() => sendReportMutation.mutate()} disabled={sendReportMutation.isPending || !reportRange.from || !reportRange.to}>
-                    {sendReportMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                    Send to admins now
-                  </Button>
-                </div>
-              </Card>
-            )}
+          </TabsContent>
+
+          <TabsContent value="reports">
+            {role === 'admin' && <ReportsPanel />}
           </TabsContent>
 
           {/* ═══════ PRODUCTS ═══════ */}
           <TabsContent value="products">
-            <Card className="p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-serif text-xl font-semibold">Products</h2>
-                <div className="flex gap-4">
-                  <Input
-                    placeholder="Search products..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-64"
-                  />
-                  <Dialog open={showAddProduct} onOpenChange={setShowAddProduct}>
-                    <DialogTrigger asChild>
-                      <Button><Plus className="h-4 w-4 mr-2" />Add Product</Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-                      <DialogHeader>
-                        <DialogTitle className="font-serif">Add New Product</DialogTitle>
-                      </DialogHeader>
+            {subPath === 'new' ? (
+              <Card className="mx-auto max-w-3xl p-6">
+                <div className="mb-2 flex items-center gap-3">
+                  <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" onClick={() => navigate('/admin/products')}>
+                    <ArrowLeft className="h-4 w-4" />
+                    Products
+                  </Button>
+                </div>
+                <h2 className="font-serif text-2xl font-semibold">Add New Product</h2>
                       <div className="grid gap-4 py-4">
                         <div>
                           <Label htmlFor="prod-name">Product Name</Label>
@@ -2124,90 +1765,22 @@ const Admin = () => {
                           {createProductMutation.isPending ? 'Creating...' : 'Create Product'}
                         </Button>
                       </div>
-                    </DialogContent>
-                  </Dialog>
+              </Card>
+            ) : productModalMode && editingProduct ? (
+              <Card className="mx-auto max-w-3xl p-6">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" onClick={() => navigate('/admin/products')}>
+                    <ArrowLeft className="h-4 w-4" />
+                    Products
+                  </Button>
+                  {productModalMode === 'view' && (
+                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => navigate(`/admin/products/${editingProduct.id}/edit`)}>
+                      <Edit className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                  )}
                 </div>
-              </div>
-              {productsLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : productsError ? (
-                <ApiErrorState message="Failed to load products from API" />
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Image</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Price</TableHead>
-                      <TableHead>Stock</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredProducts.map((product) => (
-                      <TableRow key={product.id}>
-                        <TableCell>
-                          <img
-                            src={product.image}
-                            alt={product.name}
-                            className="w-12 h-12 object-cover rounded"
-                          />
-                        </TableCell>
-                        <TableCell className="font-medium">{product.name}</TableCell>
-                        <TableCell>{product.category}</TableCell>
-                        <TableCell>{formatPrice(product.price)}</TableCell>
-                        <TableCell>
-                          <span
-                            className={`text-xs px-2 py-1 rounded-full ${
-                              product.inStock
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-red-100 text-red-700'
-                            }`}
-                          >
-                            {product.inStock ? 'In Stock' : 'Out of Stock'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button variant="ghost" size="icon" onClick={() => openProductModal(product, 'view')}>
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" onClick={() => openProductModal(product, 'edit')}>
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            {role === 'admin' && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="text-destructive h-8 w-8"
-                                onClick={() => {
-                                  if (window.confirm('Are you sure you want to delete this product?')) {
-                                    deleteProductMutation.mutate(product.id);
-                                  }
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
-          </TabsContent>
-
-          {/* Edit / View Product modal */}
-          <Dialog open={productModalMode !== null} onOpenChange={(open) => { if (!open) { setProductModalMode(null); setEditingProduct(null); } }}>
-            <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle className="font-serif">{productModalMode === 'edit' ? 'Edit Product' : 'View Product'}</DialogTitle>
-              </DialogHeader>
+                <h2 className="font-serif text-2xl font-semibold">{productModalMode === 'edit' ? 'Edit Product' : editingProduct.name}</h2>
               <div className="grid gap-4 py-4">
                 <div>
                   <Label>Product Name</Label>
@@ -2376,214 +1949,304 @@ const Admin = () => {
                   </Button>
                 )}
               </div>
-            </DialogContent>
-          </Dialog>
+              </Card>
+            ) : subPath ? (
+              <div className="flex justify-center py-10">
+                {productsLoading ? <Loader2 className="h-8 w-8 animate-spin text-primary" /> : <p className="text-muted-foreground">This product no longer exists.</p>}
+              </div>
+            ) : (
+            <Card className="p-6">
+              {productsError ? (
+                <ApiErrorState message="Failed to load products from API" />
+              ) : (
+                <DataGrid
+                  rows={allProducts}
+                  getRowId={(p) => p.id}
+                  loading={productsLoading}
+                  searchPlaceholder="Search products…"
+                  exportName="kv-products"
+                  onRowClick={(p) => navigate(`/admin/products/${p.id}`)}
+                  toolbar={
+                    <Button size="sm" onClick={() => navigate('/admin/products/new')}>
+                      <Plus className="h-4 w-4 mr-1.5" />
+                      Add Product
+                    </Button>
+                  }
+                  columns={[
+                    {
+                      headerName: '', colId: 'image', width: 72, flex: 0, sortable: false, filter: false,
+                      cellRenderer: (c: { data?: (typeof allProducts)[number] }) =>
+                        c.data ? <img src={c.data.image} alt="" className="my-1 h-10 w-10 rounded object-cover" /> : null,
+                    },
+                    { headerName: 'Name', field: 'name', minWidth: 200, flex: 2 },
+                    { headerName: 'Category', field: 'category' },
+                    { headerName: 'Weight', field: 'weight', valueFormatter: (c) => (c.value ? `${c.value}`.replace(/(\d)$/, '$1 g') : '—') },
+                    { headerName: 'Purity', field: 'purity' },
+                    { headerName: 'Price', field: 'price', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    {
+                      headerName: 'Stock', colId: 'stock', type: 'numericColumn',
+                      valueGetter: (c) => c.data?.stockAvailable ?? (c.data?.inStock ? null : 0),
+                      cellRenderer: (c: { value?: number | null; data?: (typeof allProducts)[number] }) => (
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${c.data?.inStock ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                          {c.value ?? (c.data?.inStock ? 'In stock' : 'Out of stock')}
+                        </span>
+                      ),
+                    },
+                    {
+                      headerName: '', colId: 'actions', width: 140, flex: 0, sortable: false, filter: false, pinned: 'right',
+                      cellRenderer: (c: { data?: (typeof allProducts)[number] }) => c.data && (
+                        <div className="flex h-full items-center justify-end gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`View ${c.data.name}`} onClick={() => navigate(`/admin/products/${c.data!.id}`)}>
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Edit ${c.data.name}`} onClick={() => navigate(`/admin/products/${c.data!.id}/edit`)}>
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          {role === 'admin' && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive"
+                              aria-label={`Delete ${c.data.name}`}
+                              onClick={() => {
+                                if (window.confirm(`Delete "${c.data!.name}"? This cannot be undone.`)) deleteProductMutation.mutate(c.data!.id);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
+              )}
+            </Card>
+            )}
+          </TabsContent>
+
 
           {/* ═══════ ORDERS ═══════ */}
           <TabsContent value="orders">
-            <Card className="p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-serif text-xl font-semibold">All Orders</h2>
-                <div className="flex gap-2">
-                  <Select value={orderChannelFilter} onValueChange={(v) => setOrderChannelFilter(v as typeof orderChannelFilter)}>
-                    <SelectTrigger className="w-36" aria-label="Filter by channel"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All channels</SelectItem>
-                      <SelectItem value="ONLINE">Online</SelectItem>
-                      <SelectItem value="OFFLINE">In-store</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={orderStatusFilter} onValueChange={setOrderStatusFilter}>
-                    <SelectTrigger className="w-40"><SelectValue placeholder="Filter status" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="Pending">Pending</SelectItem>
-                      <SelectItem value="Shipped">Shipped</SelectItem>
-                      <SelectItem value="Delivered">Delivered</SelectItem>
-                      <SelectItem value="Cancelled">Cancelled</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              {ordersLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : ordersError ? (
-                <ApiErrorState message="Failed to load orders from API" />
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order ID</TableHead>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Items</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Amount</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredOrders.map((order) => (
-                      <TableRow key={order.id}>
-                        <TableCell className="font-medium">
-                          {order.invoiceNumber || `#${order.id.slice(-6)}`}
-                          {order.channel === 'OFFLINE' && (
-                            <span className="ml-2 rounded-full bg-accent/20 px-2 py-0.5 text-xs font-medium text-primary">In-store</span>
-                          )}
-                        </TableCell>
-                        <TableCell>{new Date(order.createdAt).toLocaleDateString()}</TableCell>
-                        <TableCell>{order.items.length} item(s)</TableCell>
-                        <TableCell>
-                          <span
-                            className={`text-xs px-2 py-1 rounded-full ${
-                              order.status === 'Delivered'
-                                ? 'bg-green-100 text-green-700'
-                                : order.status === 'Shipped'
-                                ? 'bg-blue-100 text-blue-700'
-                                : order.status === 'Cancelled'
-                                ? 'bg-red-100 text-red-700'
-                                : 'bg-yellow-100 text-yellow-700'
-                            }`}
-                          >
-                            {order.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {formatPrice(order.totalAmount)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Dialog>
-                              <DialogTrigger asChild>
-                                <Button variant="ghost" size="sm" onClick={() => setSelectedOrder(order.id)}>
-                                  View Details
-                                </Button>
-                              </DialogTrigger>
-                              <DialogContent className="max-w-lg">
-                                <DialogHeader>
-                                  <DialogTitle className="font-serif flex items-center justify-between gap-3 pr-6">
-                                    <span>{order.invoiceNumber || `Order #${order.id.slice(-6)}`}</span>
-                                    <PrintInvoiceButton order={order} />
-                                  </DialogTitle>
-                                </DialogHeader>
-                                <div className="space-y-4">
-                                  {order.channel === 'OFFLINE' ? (
-                                    <div>
-                                      <p className="text-sm text-muted-foreground">In-store sale</p>
-                                      <p className="text-sm">
-                                        {order.saleLocation || 'In-store'}
-                                        {order.soldBy?.name && <> · billed by {order.soldBy.name}</>}
-                                        <br />
-                                        Paid by {order.paymentMethod.toUpperCase()}
-                                        <br />
-                                        Customer: {order.shippingAddress.firstName || 'Walk-in customer'}
-                                        {order.shippingAddress.phone && <> · {order.shippingAddress.phone}</>}
-                                      </p>
-                                    </div>
-                                  ) : (
-                                    <div>
-                                      <p className="text-sm text-muted-foreground">Shipping Address</p>
-                                      <p className="text-sm">
-                                        {order.shippingAddress.firstName} {order.shippingAddress.lastName}<br />
-                                        {order.shippingAddress.address}<br />
-                                        {order.shippingAddress.city}, {order.shippingAddress.state} - {order.shippingAddress.pincode}<br />
-                                        Phone: {order.shippingAddress.phone}
-                                      </p>
-                                    </div>
-                                  )}
+            {subPath ? (() => {
+              const order = allOrders.find((o) => o.id === subParts[0]);
+              if (!order) {
+                return (
+                  <div className="flex justify-center py-10">
+                    {ordersLoading ? <Loader2 className="h-8 w-8 animate-spin text-primary" /> : <p className="text-muted-foreground">Order not found.</p>}
+                  </div>
+                );
+              }
+              const isInStore = order.channel === 'OFFLINE';
+              return (
+                <div className="mx-auto max-w-5xl space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" onClick={() => navigate('/admin/orders')}>
+                      <ArrowLeft className="h-4 w-4" />
+                      Orders
+                    </Button>
+                    <PrintInvoiceButton order={order} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="font-serif text-2xl font-semibold">{order.invoiceNumber || `Order #${order.id.slice(-6)}`}</h2>
+                    <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{isInStore ? 'In-store' : 'Online'}</span>
+                    <span className="text-sm text-muted-foreground">{new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  </div>
+                  <div className="grid gap-4 lg:grid-cols-3">
+                    <Card className="p-5 lg:col-span-2">
+                      <h3 className="mb-3 font-semibold">Items</h3>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Item</TableHead>
+                            <TableHead className="text-center">Qty</TableHead>
+                            <TableHead className="text-right">Price</TableHead>
+                            <TableHead className="text-right">Total</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {order.items.map((item, idx) => (
+                            <TableRow key={idx}>
+                              <TableCell>
+                                <div className="flex items-center gap-3">
+                                  {item.image && <img src={normalizeImageSrc(item.image)} alt="" className="h-10 w-10 rounded object-cover" />}
                                   <div>
-                                    <p className="text-sm text-muted-foreground mb-2">Items</p>
-                                    {order.items.map((item, idx) => (
-                                      <div key={idx} className="flex justify-between text-sm py-1">
-                                        <span>{item.name} × {item.quantity}</span>
-                                        <span>{formatPrice(item.price * item.quantity)}</span>
-                                      </div>
-                                    ))}
-                                    <div className="flex justify-between font-semibold mt-2 pt-2 border-t">
-                                      <span>Total</span>
-                                      <span>{formatPrice(order.totalAmount)}</span>
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <Label>Update Status</Label>
-                                    <Select
-                                      value={order.status}
-                                      onValueChange={(status) => updateOrderStatusMutation.mutate({ id: order.id, status })}
-                                    >
-                                      <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value="Pending">Pending</SelectItem>
-                                        <SelectItem value="Shipped">Shipped</SelectItem>
-                                        <SelectItem value="Delivered">Delivered</SelectItem>
-                                        <SelectItem value="Cancelled">Cancelled</SelectItem>
-                                      </SelectContent>
-                                    </Select>
+                                    <p className="font-medium">{item.name}</p>
+                                    {item.weight ? <p className="text-xs text-muted-foreground">{item.weight} g</p> : null}
                                   </div>
                                 </div>
-                              </DialogContent>
-                            </Dialog>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                              </TableCell>
+                              <TableCell className="text-center">{item.quantity}</TableCell>
+                              <TableCell className="text-right">{formatPrice(item.price)}</TableCell>
+                              <TableCell className="text-right font-medium">{formatPrice(item.price * item.quantity)}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                      <div className="ml-auto mt-4 w-full max-w-xs space-y-1.5 text-sm">
+                        <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(order.subtotal)}</span></div>
+                        {(order.couponDiscount ?? 0) > 0 && (
+                          <div className="flex justify-between"><span className="text-muted-foreground">Discount{order.couponCode ? ` (${order.couponCode})` : ''}</span><span>−{formatPrice(order.couponDiscount ?? 0)}</span></div>
+                        )}
+                        <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span>{formatPrice(order.taxAmount)}</span></div>
+                        {order.deliveryFee > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span>{formatPrice(order.deliveryFee)}</span></div>}
+                        <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>{formatPrice(order.totalAmount)}</span></div>
+                      </div>
+                    </Card>
+                    <div className="space-y-4">
+                      <Card className="p-5">
+                        <h3 className="mb-2 font-semibold">{isInStore ? 'Customer' : 'Ship to'}</h3>
+                        <p className="text-sm leading-relaxed">
+                          {`${order.shippingAddress.firstName ?? ''} ${order.shippingAddress.lastName ?? ''}`.trim() || 'Walk-in customer'}
+                          {order.shippingAddress.phone && <><br />{order.shippingAddress.phone}</>}
+                          {!isInStore && (
+                            <>
+                              <br />{order.shippingAddress.address}
+                              <br />{order.shippingAddress.city}, {order.shippingAddress.state} - {order.shippingAddress.pincode}
+                            </>
+                          )}
+                        </p>
+                        {isInStore && (
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            {order.saleLocation || 'In-store'}
+                            {order.soldBy?.name && <> · billed by {order.soldBy.name}</>}
+                          </p>
+                        )}
+                      </Card>
+                      <Card className="p-5">
+                        <h3 className="mb-2 font-semibold">Payment</h3>
+                        <p className="text-sm">{order.paymentMethod?.toUpperCase()}{order.paymentStatus ? ` · ${order.paymentStatus}` : ''}</p>
+                      </Card>
+                      <Card className="p-5">
+                        <Label htmlFor="order-status">Order status</Label>
+                        <Select value={order.status} onValueChange={(status) => updateOrderStatusMutation.mutate({ id: order.id, status })}>
+                          <SelectTrigger id="order-status" className="mt-1"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Pending">Pending</SelectItem>
+                            <SelectItem value="Shipped">Shipped</SelectItem>
+                            <SelectItem value="Delivered">Delivered</SelectItem>
+                            <SelectItem value="Cancelled">Cancelled</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="mt-2 text-xs text-muted-foreground">Cancelling puts the items back into stock.</p>
+                      </Card>
+                    </div>
+                  </div>
+                </div>
+              );
+            })() : (
+            <Card className="p-6">
+              {ordersError ? (
+                <ApiErrorState message="Failed to load orders from API" />
+              ) : (
+                <DataGrid
+                  rows={filteredOrders}
+                  getRowId={(o) => o.id}
+                  loading={ordersLoading}
+                  searchPlaceholder="Search invoice, customer, phone…"
+                  exportName="kv-orders"
+                  onRowClick={(o) => navigate(`/admin/orders/${o.id}`)}
+                  toolbar={
+                    <>
+                      <Select value={orderChannelFilter} onValueChange={(v) => setOrderChannelFilter(v as typeof orderChannelFilter)}>
+                        <SelectTrigger className="h-9 w-36" aria-label="Filter by channel"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All channels</SelectItem>
+                          <SelectItem value="ONLINE">Online</SelectItem>
+                          <SelectItem value="OFFLINE">In-store</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select value={orderStatusFilter} onValueChange={setOrderStatusFilter}>
+                        <SelectTrigger className="h-9 w-36" aria-label="Filter by status"><SelectValue placeholder="Filter status" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All statuses</SelectItem>
+                          <SelectItem value="Pending">Pending</SelectItem>
+                          <SelectItem value="Shipped">Shipped</SelectItem>
+                          <SelectItem value="Delivered">Delivered</SelectItem>
+                          <SelectItem value="Cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Button size="sm" onClick={() => navigate('/admin/in-store-sale')}>
+                        <Plus className="h-4 w-4 mr-1.5" />
+                        New in-store sale
+                      </Button>
+                    </>
+                  }
+                  columns={[
+                    { headerName: 'Invoice', colId: 'invoice', valueGetter: (c) => c.data?.invoiceNumber || `#${c.data?.id.slice(-6)}`, minWidth: 150 },
+                    { headerName: 'Date', field: 'createdAt', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
+                    {
+                      headerName: 'Customer', colId: 'customer',
+                      valueGetter: (c) => `${c.data?.shippingAddress.firstName ?? ''} ${c.data?.shippingAddress.lastName ?? ''}`.trim() || 'Walk-in customer',
+                    },
+                    { headerName: 'Phone', colId: 'phone', valueGetter: (c) => c.data?.shippingAddress.phone || '—' },
+                    { headerName: 'Channel', colId: 'channel', valueGetter: (c) => (c.data?.channel === 'OFFLINE' ? 'In-store' : 'Online'), maxWidth: 130 },
+                    { headerName: 'Items', colId: 'items', type: 'numericColumn', valueGetter: (c) => c.data?.items.reduce((n, i) => n + i.quantity, 0), maxWidth: 100 },
+                    {
+                      headerName: 'Status', field: 'status', maxWidth: 140,
+                      cellRenderer: (c: { value?: string }) => (
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${
+                          c.value === 'Delivered' ? 'bg-green-100 text-green-700'
+                            : c.value === 'Shipped' ? 'bg-blue-100 text-blue-700'
+                            : c.value === 'Cancelled' ? 'bg-red-100 text-red-700'
+                            : 'bg-yellow-100 text-yellow-700'
+                        }`}>{c.value}</span>
+                      ),
+                    },
+                    { headerName: 'Amount', field: 'totalAmount', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                  ]}
+                />
               )}
             </Card>
+            )}
           </TabsContent>
 
           <TabsContent value="in-store-sale">
-            <OfflineSalePanel products={allProducts} />
+            <OfflineSalePanel products={allProducts} customers={allUsers} />
           </TabsContent>
 
           {/* ═══════ CUSTOMERS ═══════ */}
           <TabsContent value="customers">
             <Card className="p-6">
-              <h2 className="font-serif text-xl font-semibold mb-6">Customers</h2>
-              {usersLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : usersError ? (
+              {usersError ? (
                 <ApiErrorState message="Failed to load customers from API" />
-              ) : allUsers.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>City</TableHead>
-                      <TableHead>Joined</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {allUsers.map((u) => (
-                      <TableRow key={u.id}>
-                        <TableCell className="font-medium">{u.name}</TableCell>
-                        <TableCell>{u.email}</TableCell>
-                        <TableCell>{u.phone || '—'}</TableCell>
-                        <TableCell>{u.city || '—'}</TableCell>
-                        <TableCell>{new Date(u.createdAt).toLocaleDateString()}</TableCell>
-                        <TableCell>
-                          <span className={`text-xs px-2 py-1 rounded-full ${u.isAdmin ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-                            {u.isAdmin ? 'Admin' : 'Customer'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+              ) : (
+                <DataGrid
+                  rows={allUsers}
+                  getRowId={(u) => u.id}
+                  loading={usersLoading}
+                  searchPlaceholder="Search name, email, phone…"
+                  exportName="kv-customers"
+                  emptyText="No customers found."
+                  columns={[
+                    { headerName: 'Name', field: 'name', minWidth: 160 },
+                    { headerName: 'Email', field: 'email', minWidth: 200 },
+                    { headerName: 'Phone', field: 'phone', valueFormatter: (c) => c.value || '—' },
+                    { headerName: 'City', field: 'city', valueFormatter: (c) => c.value || '—' },
+                    { headerName: 'Joined', field: 'createdAt', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
+                    {
+                      headerName: 'Role', colId: 'role', maxWidth: 130, valueGetter: (c) => (c.data?.isAdmin ? 'Admin' : 'Customer'),
+                      cellRenderer: (c: { value?: string }) => (
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${c.value === 'Admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{c.value}</span>
+                      ),
+                    },
+                    {
+                      headerName: '', colId: 'actions', width: 140, flex: 0, sortable: false, filter: false, pinned: 'right',
+                      cellRenderer: (c: { data?: (typeof allUsers)[number] }) => {
+                        const u = c.data;
+                        if (!u) return null;
+                        return (
+                          <div className="flex h-full items-center justify-end gap-1">
                             {role === 'admin' && (
                               <Button
                                 variant="ghost"
                                 size="icon"
+                                className="h-8 w-8"
                                 onClick={() => {
                                   setPasswordTargetUser({ id: u.id, name: u.name, email: u.email });
                                   setNewUserPassword('');
                                 }}
-                                title="Change Password"
+                                aria-label={`Change password for ${u.name}`}
                               >
                                 <KeyRound className="h-4 w-4" />
                               </Button>
@@ -2591,6 +2254,8 @@ const Admin = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              className="h-8 w-8"
+                              aria-label={`Edit ${u.name}`}
                               onClick={() => {
                                 setEditingUser({ id: u.id, name: u.name, email: u.email, phone: u.phone, city: u.city, isAdmin: u.isAdmin });
                                 setEditUserForm({ name: u.name, phone: u.phone || '', city: u.city || '' });
@@ -2602,24 +2267,21 @@ const Admin = () => {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="text-destructive"
+                                className="h-8 w-8 text-destructive"
+                                aria-label={`Delete ${u.name}`}
                                 onClick={() => {
-                                  if (window.confirm(`Delete customer "${u.name}"? This cannot be undone.`)) {
-                                    deleteUserMutation.mutate(u.id);
-                                  }
+                                  if (window.confirm(`Delete customer "${u.name}"? This cannot be undone.`)) deleteUserMutation.mutate(u.id);
                                 }}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             )}
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <p className="text-muted-foreground text-center py-8">No customers found.</p>
+                        );
+                      },
+                    },
+                  ]}
+                />
               )}
             </Card>
           </TabsContent>
@@ -2819,74 +2481,51 @@ const Admin = () => {
                 </Select>
                 </div>
               </div>
-              {savingsLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : savingsError ? (
+              {savingsError ? (
                 <ApiErrorState message="Failed to load savings schemes from API" />
-              ) : allSavings.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      {role === 'admin' && (
-                        <TableHead className="w-10">
-                          <Checkbox
-                            aria-label="Select all passbooks"
-                            checked={filteredSavings.length > 0 && selectedSavingsIds.length === filteredSavings.length}
-                            onCheckedChange={(on) => setSelectedSavingsIds(on ? filteredSavings.map((x) => x._id) : [])}
-                          />
-                        </TableHead>
-                      )}
-                      <TableHead>Passbook No.</TableHead>
-                      <TableHead>User</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Metal</TableHead>
-                      <TableHead>Monthly Amount</TableHead>
-                      <TableHead>Duration</TableHead>
-                      <TableHead>Total Paid</TableHead>
-                      <TableHead>Bonus</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Start Date</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredSavings.map((s) => (
-                      <TableRow key={s._id} data-state={selectedSavingsIds.includes(s._id) ? 'selected' : undefined}>
-                        {role === 'admin' && (
-                          <TableCell>
-                            <Checkbox
-                              aria-label={`Select passbook ${s.passbookNumber || s._id}`}
-                              checked={selectedSavingsIds.includes(s._id)}
-                              onCheckedChange={(on) => setSelectedSavingsIds((ids) => on ? [...ids, s._id] : ids.filter((id) => id !== s._id))}
-                            />
-                          </TableCell>
-                        )}
-                        <TableCell className="font-mono text-xs">{s.passbookNumber || '—'}</TableCell>
-                        <TableCell className="font-medium">
-                          {typeof s.userId === 'string' ? s.userId : s.userId?.name || s.userId?.email || '—'}
-                        </TableCell>
-                        <TableCell className="text-xs">{s.planName || SCHEME_TYPE_LABELS[s.schemeType] || s.schemeType}</TableCell>
-                        <TableCell className="text-xs">{s.metal ?? '—'}</TableCell>
-                        <TableCell>{formatPrice(s.monthlyAmount)}</TableCell>
-                        <TableCell>{s.duration} months</TableCell>
-                        <TableCell>{formatPrice(s.totalPaid)}</TableCell>
-                        <TableCell>{formatPrice(s.bonusAmount)}</TableCell>
-                        <TableCell>
-                          <span className={`text-xs px-2 py-1 rounded-full ${
-                            s.status === 'Active' ? 'bg-green-100 text-green-700'
-                              : s.status === 'Completed' ? 'bg-blue-100 text-blue-700'
-                              : s.status === 'Dropped' ? 'bg-orange-100 text-orange-700'
+              ) : (
+                <DataGrid
+                  rows={filteredSavings}
+                  getRowId={(x) => x._id}
+                  loading={savingsLoading}
+                  searchPlaceholder="Search passbook, customer, plan…"
+                  exportName="kv-savings"
+                  emptyText="No savings enrollments yet."
+                  onSelectionChange={role === 'admin' ? (rows) => setSelectedSavingsIds(rows.map((x) => x._id)) : undefined}
+                  columns={[
+                    { headerName: 'Passbook', field: 'passbookNumber', valueFormatter: (c) => c.value || '—', minWidth: 130 },
+                    {
+                      headerName: 'Customer', colId: 'customer', minWidth: 150,
+                      valueGetter: (c) => (typeof c.data?.userId === 'string' ? c.data.userId : c.data?.userId?.name || c.data?.userId?.email || '—'),
+                    },
+                    { headerName: 'Plan', colId: 'plan', minWidth: 170, valueGetter: (c) => c.data && (c.data.planName || SCHEME_TYPE_LABELS[c.data.schemeType] || c.data.schemeType) },
+                    { headerName: 'Monthly', field: 'monthlyAmount', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    { headerName: 'Total paid', field: 'totalPaid', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    { headerName: 'Bonus', field: 'bonusAmount', type: 'numericColumn', valueFormatter: (c) => inr(c.value), maxWidth: 120 },
+                    {
+                      headerName: 'Status', field: 'status', minWidth: 130,
+                      cellRenderer: (c: { data?: SavingsEnrollment }) => c.data && (
+                        <span>
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            c.data.status === 'Active' ? 'bg-green-100 text-green-700'
+                              : c.data.status === 'Completed' ? 'bg-blue-100 text-blue-700'
+                              : c.data.status === 'Dropped' ? 'bg-orange-100 text-orange-700'
                               : 'bg-red-100 text-red-700'
                           }`}>
-                            {s.status === 'Dropped' ? 'Dropped (Missed Payments)' : s.status}
+                            {c.data.status === 'Dropped' ? 'Dropped (missed)' : c.data.status}
                           </span>
-                          {redemptionBadge(s)}
-                        </TableCell>
-                        <TableCell>{new Date(s.startDate).toLocaleDateString()}</TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+                          {redemptionBadge(c.data)}
+                        </span>
+                      ),
+                    },
+                    { headerName: 'Started', field: 'startDate', valueFormatter: (c) => shortDate(c.value) },
+                    {
+                      headerName: '', colId: 'actions', width: 210, flex: 0, sortable: false, filter: false, pinned: 'right',
+                      cellRenderer: (c: { data?: SavingsEnrollment }) => {
+                        const s = c.data;
+                        if (!s) return null;
+                        return (
+                          <div className="flex h-full items-center justify-end gap-1">
                             {/* Ledger view stays available to staff (read-only there); edit/delete below are admin-only. */}
                             <Button
                               variant="ghost"
@@ -2972,13 +2611,11 @@ const Admin = () => {
                               </>
                             )}
                           </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <p className="text-muted-foreground text-center py-8">No savings enrollments yet.</p>
+                        );
+                      },
+                    },
+                  ]}
+                />
               )}
             </Card>
 
@@ -4015,45 +3652,40 @@ const Admin = () => {
                   </DialogContent>
                 </Dialog>
               </div>
-              {couponsLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : couponsError ? (
+              {couponsError ? (
                 <ApiErrorState message="Failed to load coupons from API" />
-              ) : allCoupons.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Code</TableHead>
-                      <TableHead>Discount</TableHead>
-                      <TableHead>Min Order</TableHead>
-                      <TableHead>Valid Until</TableHead>
-                      <TableHead>Used</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {allCoupons.map((coupon) => (
-                      <TableRow key={coupon.id}>
-                        <TableCell className="font-mono font-medium">{coupon.code}</TableCell>
-                        <TableCell>
-                          {coupon.discountType === 'percentage' ? `${coupon.discountValue}%` : formatPrice(coupon.discountValue)}
-                        </TableCell>
-                        <TableCell>{formatPrice(coupon.minOrderAmount)}</TableCell>
-                        <TableCell>{new Date(coupon.validTo).toLocaleDateString()}</TableCell>
-                        <TableCell>{coupon.usedCount} / {coupon.usageLimit}</TableCell>
-                        <TableCell>
-                          <span className={`text-xs px-2 py-1 rounded-full ${coupon.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {coupon.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {role === 'admin' && <div className="flex justify-end gap-2">
+              ) : (
+                <DataGrid
+                  rows={allCoupons}
+                  getRowId={(c) => c.id}
+                  loading={couponsLoading}
+                  searchPlaceholder="Search coupons…"
+                  exportName="kv-coupons"
+                  emptyText="No coupons created yet."
+                  columns={[
+                    { headerName: 'Code', field: 'code', cellClass: 'font-mono font-medium' },
+                    { headerName: 'Discount', colId: 'discount', valueGetter: (c) => c.data && (c.data.discountType === 'percentage' ? `${c.data.discountValue}%` : inr(c.data.discountValue)) },
+                    { headerName: 'Min order', field: 'minOrderAmount', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    { headerName: 'Valid until', field: 'validTo', valueFormatter: (c) => shortDate(c.value) },
+                    { headerName: 'Used', colId: 'used', valueGetter: (c) => c.data && `${c.data.usedCount} / ${c.data.usageLimit}`, maxWidth: 110 },
+                    {
+                      headerName: 'Status', colId: 'status', maxWidth: 120, valueGetter: (c) => (c.data?.isActive ? 'Active' : 'Inactive'),
+                      cellRenderer: (c: { value?: string }) => (
+                        <span className={`rounded-full px-2 py-0.5 text-xs ${c.value === 'Active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{c.value}</span>
+                      ),
+                    },
+                    ...(role === 'admin' ? [{
+                      headerName: '', colId: 'actions', width: 110, flex: 0, sortable: false, filter: false, pinned: 'right' as const,
+                      cellRenderer: (c: { data?: (typeof allCoupons)[number] }) => {
+                        const coupon = c.data;
+                        if (!coupon) return null;
+                        return (
+                          <div className="flex h-full items-center justify-end gap-1">
                             <Button
                               variant="ghost"
                               size="icon"
+                              className="h-8 w-8"
+                              aria-label={coupon.isActive ? `Turn off ${coupon.code}` : `Turn on ${coupon.code}`}
                               onClick={() => toggleCouponMutation.mutate({ id: coupon.id, isActive: !coupon.isActive })}
                             >
                               {coupon.isActive ? <XCircle className="h-4 w-4" /> : <Check className="h-4 w-4" />}
@@ -4061,188 +3693,24 @@ const Admin = () => {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="text-destructive"
+                              className="h-8 w-8 text-destructive"
+                              aria-label={`Delete ${coupon.code}`}
                               onClick={() => {
                                 if (window.confirm('Delete this coupon?')) deleteCouponMutation.mutate(coupon.id);
                               }}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
-                          </div>}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <p className="text-muted-foreground text-center py-8">No coupons created yet.</p>
+                          </div>
+                        );
+                      },
+                    }] : []),
+                  ]}
+                />
               )}
             </Card>
           </TabsContent>
 
-          {/* ═══════ RETURNS ═══════ */}
-          <TabsContent value="returns">
-            <Card className="p-6">
-              <h2 className="font-serif text-xl font-semibold mb-6">Return Requests</h2>
-              {returnsLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : returnsError ? (
-                <ApiErrorState message="Failed to load return requests from API" />
-              ) : allReturns.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Return ID</TableHead>
-                      <TableHead>Order</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead>Fault Type</TableHead>
-                      <TableHead>Video</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {allReturns.map((ret) => (
-                      <TableRow key={ret.id || ret._id}>
-                        <TableCell className="font-medium">#{String(ret.id || ret._id || '').slice(-6)}</TableCell>
-                        <TableCell>#{String(ret.orderId || '').slice(-6)}</TableCell>
-                        <TableCell>{ret.userName || ret.userId}</TableCell>
-                        <TableCell className="max-w-[200px] truncate">{ret.reason}</TableCell>
-                        <TableCell>
-                          <span className={`text-xs px-2 py-0.5 rounded-full ${ret.faultType === 'kv_fault' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
-                            {ret.faultType === 'kv_fault' ? 'KV Fault' : 'Exchange Only'}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {ret.videoStatus === 'received' ? (
-                            <a
-                              href={`${API_URL}/admin/returns/${ret.id || ret._id}/video`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-xs text-primary hover:underline"
-                            >
-                              View video
-                            </a>
-                          ) : ret.videoStatus === 'awaiting' ? (
-                            <span className="text-xs text-yellow-700">Awaiting ({ret.videoReferenceCode})</span>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell>{formatPrice(ret.refundAmount)}</TableCell>
-                        <TableCell>
-                          <span className={`text-xs px-2 py-1 rounded-full ${
-                            ret.status === 'Approved' ? 'bg-green-100 text-green-700'
-                              : ret.status === 'Rejected' ? 'bg-red-100 text-red-700'
-                              : ret.status === 'Completed' ? 'bg-blue-100 text-blue-700'
-                              : 'bg-yellow-100 text-yellow-700'
-                          }`}>
-                            {ret.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {ret.status === 'Pending' && (
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-green-600"
-                                onClick={() => updateReturnMutation.mutate({ id: ret.id, status: 'Approved' })}
-                              >
-                                Approve
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive"
-                                onClick={() => updateReturnMutation.mutate({ id: ret.id, status: 'Rejected' })}
-                              >
-                                Reject
-                              </Button>
-                            </div>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              ) : (
-                <p className="text-muted-foreground text-center py-8">No return requests.</p>
-              )}
-            </Card>
-
-            {/* Unmatched WhatsApp unboxing videos — no/garbled reference code, or the sender phone
-                didn't uniquely match a single return awaiting video. Needs manual linking. */}
-            <Card className="p-6 mt-6">
-              <h2 className="font-serif text-xl font-semibold mb-1">Unmatched WhatsApp Videos</h2>
-              <p className="text-sm text-muted-foreground mb-6">
-                Unboxing videos received on the returns WhatsApp number that couldn't be auto-matched to a claim.
-              </p>
-              {unmatchedVideosLoading ? (
-                <div className="flex justify-center py-6">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                </div>
-              ) : unmatchedVideos.length > 0 ? (
-                <div className="space-y-3">
-                  {unmatchedVideos.map((video) => {
-                    const videoId = video.id || video._id || '';
-                    const pendingReturns = allReturns.filter((r) => r.videoStatus === 'awaiting');
-                    return (
-                      <div key={videoId} className="flex flex-wrap items-center gap-3 p-3 border border-border rounded-lg">
-                        <a
-                          href={`${API_URL}/admin/return-videos/unmatched/${videoId}/file`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-sm text-primary hover:underline"
-                        >
-                          View video
-                        </a>
-                        <span className="text-xs text-muted-foreground">From {video.senderPhone}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(video.receivedAt).toLocaleString()}
-                        </span>
-                        {video.caption && (
-                          <span className="text-xs text-muted-foreground italic">"{video.caption}"</span>
-                        )}
-                        <div className="flex items-center gap-2 ml-auto">
-                          <Select
-                            value={linkVideoSelection[videoId] || ''}
-                            onValueChange={(v) => setLinkVideoSelection((prev) => ({ ...prev, [videoId]: v }))}
-                          >
-                            <SelectTrigger className="w-56"><SelectValue placeholder="Link to a return..." /></SelectTrigger>
-                            <SelectContent>
-                              {pendingReturns.map((r) => (
-                                <SelectItem key={r.id} value={r.id}>
-                                  #{r.id.slice(-6)} — {r.userName || 'Customer'}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <Button
-                            size="sm"
-                            disabled={!linkVideoSelection[videoId] || linkVideoMutation.isPending}
-                            onClick={() =>
-                              linkVideoMutation.mutate({ videoId, returnId: linkVideoSelection[videoId] })
-                            }
-                          >
-                            Link
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-muted-foreground text-center py-6 text-sm">No unmatched videos.</p>
-              )}
-            </Card>
-          </TabsContent>
-
-          {/* ═══════ SILVER RATES ═══════ */}
           <TabsContent value="silver-rates">
             <Card className="p-6">
               <div className="flex items-center justify-between mb-6">
@@ -4291,64 +3759,31 @@ const Admin = () => {
                   </DialogContent>
                 </Dialog>
               </div>
-              {ratesLoading ? (
-                <div className="flex justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : ratesError ? (
+              {ratesError ? (
                 <ApiErrorState message="Failed to load silver rates from API" />
-              ) : metalRateHistory.length > 0 ? (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Silver Rate</TableHead>
-                      <TableHead>Gold (22K) Rate</TableHead>
-                      <TableHead>Updated By</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {metalRateHistory.map((row) => {
-                      const updatedBySilver = row.silver?.updatedBy;
-                      const updatedByGold = row.gold?.updatedBy;
-                      const updatedBy =
-                        updatedBySilver && updatedByGold
-                          ? updatedBySilver === updatedByGold
-                            ? updatedBySilver
-                            : `Silver: ${updatedBySilver} · Gold: ${updatedByGold}`
-                          : updatedBySilver || updatedByGold || '—';
-
-                      return (
-                        <TableRow key={row.dateKey}>
-                          <TableCell>{new Date(row.date).toLocaleDateString()}</TableCell>
-                          <TableCell>
-                            {row.silver ? (
-                              <>
-                                <span className="font-medium">{formatPrice(row.silver.ratePerGram)}/g</span>
-                                <span className="block text-xs text-muted-foreground">{formatPrice(row.silver.ratePerKg)}/kg</span>
-                              </>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            {row.gold ? (
-                              <>
-                                <span className="font-medium">{formatPrice(row.gold.ratePerGram)}/g</span>
-                                <span className="block text-xs text-muted-foreground">{formatPrice(row.gold.ratePerKg)}/kg</span>
-                              </>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>{updatedBy}</TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
               ) : (
-                <p className="text-muted-foreground text-center py-8">No metal rates recorded yet.</p>
+                <DataGrid
+                  rows={metalRateHistory}
+                  getRowId={(r) => r.dateKey}
+                  loading={ratesLoading}
+                  searchPlaceholder="Search rates…"
+                  exportName="kv-metal-rates"
+                  emptyText="No metal rates recorded yet."
+                  columns={[
+                    { headerName: 'Date', field: 'date', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
+                    { headerName: 'Silver / g', colId: 'silver', type: 'numericColumn', valueGetter: (c) => c.data?.silver?.ratePerGram ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
+                    { headerName: 'Silver / kg', colId: 'silverKg', type: 'numericColumn', valueGetter: (c) => c.data?.silver?.ratePerKg ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
+                    { headerName: 'Gold 22K / g', colId: 'gold', type: 'numericColumn', valueGetter: (c) => c.data?.gold?.ratePerGram ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
+                    {
+                      headerName: 'Updated by', colId: 'updatedBy',
+                      valueGetter: (c) => {
+                        const silver = c.data?.silver?.updatedBy;
+                        const gold = c.data?.gold?.updatedBy;
+                        return silver && gold ? (silver === gold ? silver : `Silver: ${silver} · Gold: ${gold}`) : silver || gold || '—';
+                      },
+                    },
+                  ]}
+                />
               )}
             </Card>
           </TabsContent>
@@ -4822,267 +4257,8 @@ const Admin = () => {
 
           {/* ═══════ INVENTORY MANAGER ═══════ */}
           <TabsContent value="inventory">
-            <div className="space-y-6">
-              {/* Inventory Summary Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
-                <Card className="p-6 bg-gradient-to-br from-primary/5 to-transparent">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Package className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground font-medium">Total Products</p>
-                      <p className="text-2xl font-bold">{productsLoading ? '…' : allProducts.length}</p>
-                    </div>
-                  </div>
-                </Card>
-                <Card className="p-6 bg-gradient-to-br from-green-500/5 to-transparent border-green-500/20">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center">
-                      <TrendingUp className="h-6 w-6 text-green-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground font-medium">Items In Stock</p>
-                      <p className="text-2xl font-bold text-green-600">
-                        {productsLoading ? '…' : allProducts.filter(p => p.inStock).length}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-                <Card className="p-6 bg-gradient-to-br from-amber-500/5 to-transparent border-amber-500/20">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-amber-100 flex items-center justify-center">
-                      <AlertCircle className="h-6 w-6 text-amber-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground font-medium">Out of Stock</p>
-                      <p className="text-2xl font-bold text-amber-600">
-                        {productsLoading ? '…' : allProducts.filter(p => !p.inStock).length}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-                <Card className="p-6 bg-gradient-to-br from-blue-500/5 to-transparent border-blue-500/20">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center">
-                      <History className="h-6 w-6 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground font-medium">Recent Movements</p>
-                      <p className="text-2xl font-bold text-blue-600">
-                        {inventoryLoading ? '…' : inventoryTransactions.length}
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-                <Card className="p-6 bg-gradient-to-br from-purple-500/5 to-transparent border-purple-500/20">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center">
-                      <Scale className="h-6 w-6 text-purple-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground font-medium">Total Weight</p>
-                      <p className="text-2xl font-bold text-purple-600">
-                        {productsLoading
-                          ? '…'
-                          : totalStockWeightGrams >= 1000
-                            ? `${(totalStockWeightGrams / 1000).toFixed(2)} kg`
-                            : `${totalStockWeightGrams.toFixed(0)} g`}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Excludes Photo Frames</p>
-                    </div>
-                  </div>
-                </Card>
-              </div>
-
-              <Card className="p-6">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
-                  <div>
-                    <h2 className="font-serif text-xl font-semibold">Stock Ledger</h2>
-                    <p className="text-sm text-muted-foreground">Track movement and verify physical counts.</p>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    <Dialog open={showInwardModal} onOpenChange={setShowInwardModal}>
-                      <DialogTrigger asChild>
-                        <Button className="bg-green-600 hover:bg-green-700 text-white">
-                          <TrendingUp className="h-4 w-4 mr-2" />
-                          Inward
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>Stock Inward</DialogTitle>
-                        </DialogHeader>
-                        <div className="space-y-4 py-4">
-                          <div>
-                            <Label>Select Product</Label>
-                            <ProductSearchSelect 
-                              value={inventoryForm.productId}
-                              onValueChange={(v) => setInventoryForm({ ...inventoryForm, productId: v })}
-                              products={allProducts}
-                            />
-                          </div>
-                          <div>
-                            <Label>Quantity to Add</Label>
-                            <Input 
-                              type="number"
-                              min="1"
-                              value={inventoryForm.quantity}
-                              onChange={(e) => setInventoryForm({ ...inventoryForm, quantity: e.target.value })}
-                              className="mt-1"
-                            />
-                          </div>
-                          <div>
-                            <Label>Reason</Label>
-                            <Input 
-                              placeholder="e.g. Supplier delivery"
-                              value={inventoryForm.reason}
-                              onChange={(e) => setInventoryForm({ ...inventoryForm, reason: e.target.value })}
-                              className="mt-1"
-                            />
-                          </div>
-                          <Button className="w-full" onClick={handleStockInward} disabled={inwardMutation.isPending || !inventoryForm.productId || !inventoryForm.quantity}>{inwardMutation.isPending ? 'Recording…' : 'Record Inward'}</Button>
-                        </div>
-                      </DialogContent>
-                    </Dialog>
-
-                    <Dialog open={showOutwardModal} onOpenChange={setShowOutwardModal}>
-                      <DialogTrigger asChild>
-                        <Button variant="outline" className="text-red-600 border-red-600 hover:bg-red-50">
-                          <TrendingDown className="h-4 w-4 mr-2" />
-                          Outward
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>Stock Outward</DialogTitle>
-                        </DialogHeader>
-                        <div className="space-y-4 py-4">
-                          <div>
-                            <Label>Select Product</Label>
-                            <ProductSearchSelect 
-                              value={inventoryForm.productId}
-                              onValueChange={(v) => setInventoryForm({ ...inventoryForm, productId: v })}
-                              products={allProducts}
-                            />
-                          </div>
-                          <div>
-                            <Label>Quantity to Remove</Label>
-                            <Input 
-                              type="number"
-                              min="1"
-                              value={inventoryForm.quantity}
-                              onChange={(e) => setInventoryForm({ ...inventoryForm, quantity: e.target.value })}
-                              className="mt-1"
-                            />
-                          </div>
-                          <div>
-                            <Label>Reason</Label>
-                            <Input 
-                              placeholder="e.g. Damaged"
-                              value={inventoryForm.reason}
-                              onChange={(e) => setInventoryForm({ ...inventoryForm, reason: e.target.value })}
-                              className="mt-1"
-                            />
-                          </div>
-                          <Button variant="destructive" className="w-full" onClick={handleStockOutward} disabled={outwardMutation.isPending || !inventoryForm.productId || !inventoryForm.quantity}>{outwardMutation.isPending ? 'Recording…' : 'Record Outward'}</Button>
-                        </div>
-                      </DialogContent>
-                    </Dialog>
-
-                    <Dialog open={showReconcileModal} onOpenChange={setShowReconcileModal}>
-                      <DialogTrigger asChild>
-                        <Button variant="outline" className="border-primary text-primary hover:bg-primary/5">
-                          <Scale className="h-4 w-4 mr-2" />
-                          Reconcile
-                        </Button>
-                      </DialogTrigger>
-                      <DialogContent>
-                        <DialogHeader>
-                          <DialogTitle>Stock Reconciliation</DialogTitle>
-                        </DialogHeader>
-                        <div className="space-y-4 py-4">
-                          <div className="bg-primary/5 p-4 rounded-lg text-sm text-primary mb-2">
-                            <p>Enter the <strong>actual physical count</strong> from your audit. The system will calculate the adjustment automatically.</p>
-                          </div>
-                          <div>
-                            <Label>Select Product</Label>
-                            <ProductSearchSelect 
-                              value={reconcileForm.productId}
-                              onValueChange={(v) => setReconcileForm({ ...reconcileForm, productId: v })}
-                              products={allProducts}
-                            />
-                          </div>
-                          <div>
-                            <Label>Physical Count Found</Label>
-                            <Input 
-                              type="number"
-                              placeholder="Current total on shelf"
-                              value={reconcileForm.physicalCount}
-                              onChange={(e) => setReconcileForm({ ...reconcileForm, physicalCount: e.target.value })}
-                              className="mt-1"
-                            />
-                          </div>
-                          <Button className="w-full" onClick={handleReconcile} disabled={reconcileMutation.isPending || !reconcileForm.productId || !reconcileForm.physicalCount}>{reconcileMutation.isPending ? 'Submitting…' : 'Submit Audit'}</Button>
-                        </div>
-                      </DialogContent>
-                    </Dialog>
-                  </div>
-                </div>
-
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/50">
-                        <TableHead>Date</TableHead>
-                        <TableHead>Type</TableHead>
-                        <TableHead>Product</TableHead>
-                        <TableHead>Change</TableHead>
-                        <TableHead>Status Impact</TableHead>
-                        <TableHead>Reason</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {inventoryLoading ? (
-                        <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></TableCell></TableRow>
-                      ) : inventoryTransactions.length === 0 ? (
-                        <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No transactions yet.</TableCell></TableRow>
-                      ) : inventoryTransactions.map((tx) => (
-                        <TableRow key={tx.id}>
-                          <TableCell className="text-sm">{new Date(tx.date).toLocaleDateString()}</TableCell>
-                          <TableCell>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                              tx.type === 'IN' ? 'bg-green-100 text-green-700' : 
-                              tx.type === 'OUT' ? 'bg-red-100 text-red-700' : 
-                              'bg-primary/10 text-primary'
-                            }`}>
-                              {tx.type}
-                            </span>
-                          </TableCell>
-                          <TableCell className="font-medium text-sm">{tx.productName}</TableCell>
-                          <TableCell className={`text-sm font-semibold ${tx.quantity > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                            {tx.quantity > 0 ? `+${tx.quantity}` : tx.quantity}
-                          </TableCell>
-                          <TableCell>
-                            {tx.quantity < -5 ? (
-                              <span className="flex items-center gap-1 text-xs text-amber-600 font-medium">
-                                <AlertCircle className="h-3 w-3" />
-                                Low Stock
-                              </span>
-                            ) : (
-                              <span className="text-xs text-green-600 font-medium">Normal</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground text-xs">{tx.reason}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </Card>
-            </div>
+            {role === 'admin' && <InventoryPanel />}
           </TabsContent>
-
           {/* ═══════ THEME CUSTOMIZATION ═══════ */}
           <TabsContent value="theme">
             <div className="space-y-6">
