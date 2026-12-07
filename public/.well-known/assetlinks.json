@@ -1,10 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
-      "package_name": "com.kvsilverzone.kv_silver_mobile",
+      "package_name": "com.kvsilverzone.mobile",
       "sha256_cert_fingerprints": [
+        "AE:B5:A4:E8:68:BB:30:4A:EE:00:86:43:6A:D4:FD:ED:34:C3:CD:84:00:82:D4:2D:99:B7:3B:05:D5:1A:05:EA",
         "D0:CE:46:A7:C4:39:16:76:3A:1E:B9:45:1E:7D:7A:F0:8C:F0:F7:8E:78:76:7A:D7:1B:2D:AD:ED:92:94:CC:45"
       ]
     }
