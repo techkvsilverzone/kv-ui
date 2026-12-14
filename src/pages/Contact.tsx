@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MapPin, Phone, Mail, Clock, Send, MessageCircle } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { contactService } from '@/services/contact';
-import { validateForm, contactSchema } from '@/lib/validation';
+import { validateForm, contactSchema, mobileInput } from '@/lib/validation';
 import Seo from '@/components/Seo';
 
 const Contact = () => {
@@ -51,6 +51,7 @@ const Contact = () => {
         email: formData.email,
         subject: formData.subject || 'General Enquiry',
         message: formData.message,
+        phone: formData.phone,
       });
       toast({
         title: 'Message Sent!',
@@ -173,7 +174,8 @@ const Contact = () => {
                       <Input
                         id="phone"
                         value={formData.phone}
-                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                        inputMode="numeric"
+                        onChange={(e) => setFormData({ ...formData, phone: mobileInput(e.target.value) })}
                         placeholder="+91 98765 43210"
                         className="mt-1"
                         aria-invalid={!!errors.phone}
@@ -191,6 +193,7 @@ const Contact = () => {
                         </SelectTrigger>
                         <SelectContent className="bg-card">
                           <SelectItem value="order">Order Inquiry</SelectItem>
+                          <SelectItem value="customize">Customize Product</SelectItem>
                           <SelectItem value="product">Product Question</SelectItem>
                           <SelectItem value="savings">Savings Scheme</SelectItem>
                           <SelectItem value="other">Other</SelectItem>
@@ -262,22 +265,6 @@ const Contact = () => {
                     </div>
                   </div>
                 </div>
-                <Card className="p-6 mt-6 bg-accent text-accent-foreground">
-                  <div className="flex items-center gap-4">
-                    <MessageCircle className="h-10 w-10" />
-                    <div>
-                      <h3 className="font-semibold">Live Chat</h3>
-                      <p className="text-sm opacity-80">Available 10AM - 8PM</p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    className="w-full mt-4"
-                    onClick={() => window.open('https://wa.me/918825649680', '_blank')}
-                  >
-                    Start Chat
-                  </Button>
-                </Card>
               </div>
             </div>
           </div>

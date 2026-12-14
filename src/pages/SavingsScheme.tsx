@@ -760,6 +760,23 @@ const SavingsScheme = () => {
                 </div>
               </div>
 
+              {selectedPlan && (
+                <div className="mt-8 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-sm text-amber-950" role="note">
+                  <p className="font-semibold">Please note</p>
+                  {selectedPlan.metal ? (
+                    <p className="mt-1">
+                      Your {selectedPlan.metal === 'GOLD' ? 'gold' : 'silver'} can be taken as jewellery or articles only after you
+                      complete all {selectedPlan.durationMonths} months, plus a 1-month waiting period.
+                    </p>
+                  ) : (
+                    <>
+                      <p className="mt-1">Products from the Deepavali scheme can be bought only at Deepavali.</p>
+                      <p className="mt-1">Pay each month on or before the 10th.</p>
+                    </>
+                  )}
+                </div>
+              )}
+
               <div className="mt-8 text-center">
                 <Button
                   size="lg"
@@ -859,7 +876,7 @@ const SavingsScheme = () => {
                 },
                 {
                   q: 'How is the bonus calculated?',
-                  a: 'The Gold and Silver Purchase Plans credit one bonus month\'s value (in grams, at that day\'s rate) once you complete all 11 installments. The KV Gold and Silver Smart Plans add a rupee bonus on each payment — a % of the amount paid, set by the month you pay in — credited when the plan completes. The Deepavali scheme gives the gold, silver and gifts shown for your amount.',
+                  a: 'In the KV Gold and Silver Smart Plans, every payment earns a bonus: a % of the amount paid, added as gold or silver depending on your plan. For example, pay ₹100 in your first month and 7% (₹7) is added as silver or gold. The % depends on the month you pay in (7% in months 1–2, down to 1% in month 11), and the bonus is credited when the plan completes. The Gold and Silver Purchase Plans credit one bonus month\'s value (in grams, at that day\'s rate) once you complete all 11 installments. The Deepavali scheme gives the gold, silver and gifts shown for your amount.',
                 },
                 {
                   q: 'Can I pay in cash instead of online?',

@@ -5,6 +5,7 @@ export interface ContactPayload {
   email: string;
   subject: string;
   message: string;
+  phone?: string;
 }
 
 export const contactService = {

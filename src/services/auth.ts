@@ -13,6 +13,12 @@ export interface PhoneVerificationDispatch {
   channel: 'whatsapp' | 'email';
 }
 
+/** Who referred a new customer: a code from a /signup?ref= link, or a mobile typed in. */
+export interface SignupReferral {
+  referralCode?: string;
+  referredByPhone?: string;
+}
+
 export const authService = {
   login: async (email: string, password: string): Promise<AuthResponse> => {
     return api.post<AuthResponse>('/auth/login', { email, password });
@@ -24,6 +30,7 @@ export const authService = {
     password: string,
     phone: string,
     stallEvent?: boolean,
+    referral?: SignupReferral,
   ): Promise<AuthResponse & { promoCoupon?: string; phoneVerification?: PhoneVerificationDispatch }> => {
     return api.post<AuthResponse & { promoCoupon?: string; phoneVerification?: PhoneVerificationDispatch }>('/auth/signup', {
       name,
@@ -31,6 +38,8 @@ export const authService = {
       password,
       phone,
       stallEvent,
+      referralCode: referral?.referralCode,
+      referredByPhone: referral?.referredByPhone,
     });
   },
 

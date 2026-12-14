@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { authService, type PhoneVerificationDispatch } from '@/services/auth';
+import { authService, type PhoneVerificationDispatch, type SignupReferral } from '@/services/auth';
 import { UNAUTHORIZED_EVENT, ApiError } from '@/lib/api';
 import { TOKEN_STORAGE_KEY, isMobileApp } from '@/lib/platform';
 
@@ -21,6 +21,10 @@ export interface User {
   dateOfBirth?: string;
   /** Used for the daily WhatsApp wedding-anniversary-wish cron. */
   anniversaryDate?: string;
+  /** This customer's own code to share (KV<id>); a /signup?ref=<code> link carries it. */
+  referralCode?: string;
+  /** Mobile of the customer who referred this one. */
+  referredByPhone?: string | null;
   isAdmin?: boolean;
   role?: UserRole;
   createdAt?: string;
@@ -46,6 +50,7 @@ interface AuthContextType {
     name: string,
     phone: string,
     stallEvent?: boolean,
+    referral?: SignupReferral,
   ) => Promise<{ success: boolean; error?: string; promoCoupon?: string; phoneVerification?: PhoneVerificationDispatch }>;
   /** Item 1: (re)send the mobile-verification code — used right after signup, and from Profile
    * if the customer dismissed the dialog or the first code expired. */
@@ -128,6 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     name: string,
     phone: string,
     stallEvent?: boolean,
+    referral?: SignupReferral,
   ): Promise<{ success: boolean; error?: string; promoCoupon?: string; phoneVerification?: PhoneVerificationDispatch }> => {
     try {
       const { user, token, promoCoupon, phoneVerification } = await authService.signup(
@@ -136,6 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         password,
         phone,
         stallEvent,
+        referral,
       );
       const normalizedUser = normalizeUser(user);
       setUser(normalizedUser);

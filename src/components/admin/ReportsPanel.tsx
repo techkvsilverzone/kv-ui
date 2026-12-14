@@ -18,6 +18,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 const PRESETS: { label: string; range: () => [Date, Date] }[] = [
   { label: 'Today', range: () => [new Date(), new Date()] },
+  { label: 'Yesterday', range: () => { const t = new Date(); const y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1); return [y, y]; } },
   { label: 'Last 7 days', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6), t]; } },
   { label: 'This month', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth(), 1), t]; } },
   { label: 'Last month', range: () => { const t = new Date(); return [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)]; } },
@@ -102,7 +103,7 @@ export default function ReportsPanel() {
   const { toast } = useToast();
   const printRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [[from, to], setRange] = useState(() => PRESETS[2].range().map(ymd) as [string, string]);
+  const [[from, to], setRange] = useState(() => PRESETS[3].range().map(ymd) as [string, string]);
   const [share, setShare] = useState<{ channel: 'email' | 'whatsapp'; recipients: string } | null>(null);
 
   const list = useQuery({ queryKey: ['admin-reports'], queryFn: reportsService.list, staleTime: 10 * 60_000 });
@@ -175,7 +176,11 @@ export default function ReportsPanel() {
                     <li key={r.key}>
                       <button
                         type="button"
-                        onClick={() => setSelected(r.key)}
+                        onClick={() => {
+                          setSelected(r.key);
+                          // Daily activity opens on today; pick another day from its Period card.
+                          if (r.key === 'activity') setRange([ymd(new Date()), ymd(new Date())]);
+                        }}
                         aria-current={r.key === reportKey ? 'page' : undefined}
                         className={cn(
                           'w-full rounded-md px-2 py-1.5 text-left text-sm transition-colors',
@@ -244,6 +249,19 @@ export default function ReportsPanel() {
               <Card key={s.label} className="p-4">
                 <p className="text-xs text-muted-foreground">{s.label}</p>
                 <p className="mt-1 text-lg font-bold">{s.value}</p>
+                {s.label === 'Period' && (
+                  <div className="mt-2">
+                    <Label htmlFor="report-day" className="text-xs text-muted-foreground">Pick a day</Label>
+                    <Input
+                      id="report-day"
+                      type="date"
+                      className="mt-1 h-9"
+                      max={ymd(new Date())}
+                      value={from === to ? from : ''}
+                      onChange={(e) => e.target.value && setRange([e.target.value, e.target.value])}
+                    />
+                  </div>
+                )}
               </Card>
             ))}
           </div>

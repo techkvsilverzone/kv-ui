@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { useAuth } from '@/context/AuthContext';
 import type { PhoneVerificationDispatch } from '@/services/auth';
 import { useToast } from '@/hooks/use-toast';
-import { validateForm, signupSchema } from '@/lib/validation';
+import { validateForm, signupSchema, mobileInput } from '@/lib/validation';
 import { stallConfigService, DEFAULT_STALL_CONFIG } from '@/services/stallConfig';
 import Seo from '@/components/Seo';
 
@@ -44,7 +44,10 @@ const Signup = () => {
     phone: searchParams.get('phone') ?? '',
     password: '',
     confirmPassword: '',
+    referredByPhone: '',
   });
+  // A shared referral link (/signup?ref=KV80) records the referrer automatically.
+  const referralCode = (searchParams.get('ref') ?? '').trim().toUpperCase();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
 
@@ -52,8 +55,12 @@ const Signup = () => {
     e.preventDefault();
 
     const result = validateForm(signupSchema, { ...formData, acceptTerms });
-    if (!result.success) {
-      setErrors(result.errors);
+    const referrerInvalid = !referralCode && formData.referredByPhone !== '' && !/^[6-9]\d{9}$/.test(formData.referredByPhone);
+    if (!result.success || referrerInvalid) {
+      setErrors({
+        ...(result.success ? {} : result.errors),
+        ...(referrerInvalid ? { referredByPhone: 'Enter a valid 10-digit Indian mobile number' } : {}),
+      });
       return;
     }
     setErrors({});
@@ -66,6 +73,7 @@ const Signup = () => {
         formData.name,
         formData.phone,
         offlineStallActive,
+        referralCode ? { referralCode } : formData.referredByPhone ? { referredByPhone: formData.referredByPhone } : undefined,
       );
       if (success) {
         if (promoCoupon) {
@@ -217,6 +225,27 @@ const Signup = () => {
                 {errors.phone && <p className="text-xs text-destructive mt-1">{errors.phone}</p>}
                 <p className="text-xs text-muted-foreground mt-1">We'll send a verification code here after you sign up.</p>
               </div>
+
+              {referralCode ? (
+                <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+                  Referred by code <span className="font-semibold text-foreground">{referralCode}</span>
+                </p>
+              ) : (
+                <div>
+                  <Label htmlFor="referredByPhone">Referred by (optional)</Label>
+                  <Input
+                    id="referredByPhone"
+                    type="tel"
+                    inputMode="numeric"
+                    className="mt-1"
+                    value={formData.referredByPhone}
+                    onChange={(e) => setFormData({ ...formData, referredByPhone: mobileInput(e.target.value) })}
+                    placeholder="Mobile number of the person who referred you"
+                    aria-invalid={!!errors.referredByPhone}
+                  />
+                  {errors.referredByPhone && <p className="text-xs text-destructive mt-1">{errors.referredByPhone}</p>}
+                </div>
+              )}
 
               <div>
                 <Label htmlFor="password">Password</Label>

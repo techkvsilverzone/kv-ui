@@ -56,7 +56,14 @@ describe('OfflineSalePanel', () => {
     fireEvent.click(within(ring).getByRole('button', { name: /Add/ }));
 
     expect(await screen.findByText('₹2,060.00')).toBeInTheDocument();
-    expect(quoteOfflineSale).toHaveBeenLastCalledWith({ items: [{ product: '5', quantity: 2 }] });
+    expect(quoteOfflineSale).toHaveBeenLastCalledWith({ items: [{ product: '5', quantity: 2 }], withoutGst: false });
+
+    // Billing without GST re-prices the bill with the flag and labels the GST row.
+    fireEvent.click(screen.getByRole('switch', { name: /Bill without GST/ }));
+    await waitFor(() =>
+      expect(quoteOfflineSale).toHaveBeenLastCalledWith({ items: [{ product: '5', quantity: 2 }], withoutGst: true }),
+    );
+    expect(await screen.findByText('GST (not billed)')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Customer mobile'), { target: { value: '+91 81908 58375' } });
     fireEvent.change(screen.getByLabelText('Sale location'), { target: { value: 'Anna Nagar stall' } });
@@ -67,6 +74,7 @@ describe('OfflineSalePanel', () => {
     expect(createOfflineSale).toHaveBeenCalledWith({
       items: [{ product: '5', quantity: 2 }],
       paymentMethod: 'upi',
+      withoutGst: true,
       saleLocation: 'Anna Nagar stall',
       customer: { name: '', phone: '8190858375', address: '' },
     });

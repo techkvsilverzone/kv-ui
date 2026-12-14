@@ -17,12 +17,28 @@ export interface OfflineSaleItem {
 export interface OfflineSaleQuotePayload {
   items: OfflineSaleItem[];
   couponCode?: string;
+  /** Bill without GST (the server then prices with gstPercent 0). */
+  withoutGst?: boolean;
 }
 
 export interface OfflineSalePayload extends OfflineSaleQuotePayload {
   paymentMethod: 'cash' | 'upi' | 'card';
   saleLocation?: string;
   customer?: { name?: string; phone?: string; address?: string };
+}
+
+/** One saved silver/gold rate (rates can change several times a day). */
+export interface RateChange {
+  id: string;
+  /** The rate's day, YYYY-MM-DD (IST). */
+  date: string;
+  metal: 'SILVER' | 'GOLD';
+  karat: number | null;
+  ratePerGram: number;
+  ratePerKg: number;
+  updatedBy?: string;
+  /** When this value was saved. */
+  changedAt: string;
 }
 
 export interface OfflineSaleQuote {
@@ -172,6 +188,11 @@ export const adminService = {
     return normalizeOrder(await api.put<Order>(`/admin/orders/${id}/status`, { status }));
   },
 
+  /** Every rate save in the last `days` days, newest first. */
+  getRateChanges: async (days = 90): Promise<RateChange[]> => {
+    return api.get<RateChange[]>(`/admin/rate-changes?days=${days}`);
+  },
+
   /** Server-priced totals for the In-store Sale screen (live rate, coupon, GST, no delivery). Saves nothing. */
   quoteOfflineSale: async (payload: OfflineSaleQuotePayload): Promise<OfflineSaleQuote> => {
     return api.post<OfflineSaleQuote>('/admin/offline-sales/quote', payload);
@@ -186,7 +207,7 @@ export const adminService = {
     return api.delete<void>(`/admin/users/${id}`);
   },
 
-  updateUser: async (id: string, data: Partial<Pick<User, 'name' | 'phone' | 'city' | 'isAdmin'>>): Promise<User> => {
+  updateUser: async (id: string, data: Partial<Pick<User, 'name' | 'phone' | 'city' | 'isAdmin' | 'referredByPhone'>>): Promise<User> => {
     return api.put<User>(`/admin/users/${id}`, data);
   },
 

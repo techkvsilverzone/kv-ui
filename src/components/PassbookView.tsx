@@ -56,7 +56,16 @@ function buildLedgerRows(scheme: SavingsEnrollment): LedgerRow[] {
     });
 }
 
-export const ShopHeader = ({ title = 'Passbook Statement' }: { title?: string }) => <BillHeader title={title} />;
+/** Letterhead plus when the statement was produced, so a printed or downloaded copy is dated. */
+export const ShopHeader = ({ title = 'Passbook Statement' }: { title?: string }) => (
+  <>
+    <BillHeader title={title} />
+    <p className="mb-2 text-right text-xs text-gray-500">
+      Statement as on{' '}
+      {new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+    </p>
+  </>
+);
 
 const CustomerDetails = ({
   scheme,

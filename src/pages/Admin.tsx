@@ -80,6 +80,7 @@ import type { ProductVariant, ChargeType } from '@/context/CartContext';
 import { ApiError } from '@/lib/api';
 import { compressImage } from '@/lib/image';
 import { productFormErrors, validateCharge, type ProductFieldErrors, type ProductFormValues } from '@/lib/productForm';
+import { mobileInput } from '@/lib/validation';
 import { Badge } from '@/components/ui/badge';
 
 /** Human-readable labels for the savings scheme catalog's `SchemeType` values. */
@@ -444,7 +445,7 @@ const Admin = () => {
 
   // Edit user modal state
   const [editingUser, setEditingUser] = useState<{ id: string; name: string; email: string; phone?: string; city?: string; isAdmin?: boolean } | null>(null);
-  const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', city: '' });
+  const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', city: '', referredByPhone: '' });
 
   // Edit savings/passbook modal state (admin only — see savingsEditForm's usage below)
   const [editingSavings, setEditingSavings] = useState<SavingsEnrollment | null>(null);
@@ -796,39 +797,13 @@ const Admin = () => {
     );
   }, [rateStatusSuccess, rateStatus, ratesSuccess, silverRates, goldRates, goldRatesSuccess, now]);
 
-  // Combined silver + gold history for the rate-management table, one row per calendar day
-  // (newest first) so a day's silver and gold rates sit side by side instead of as separate,
-  // visually-identical rows distinguished only by a raw purity value (e.g. "999" vs "916").
-  const metalRateHistory = useMemo(() => {
-    interface MetalRateRow {
-      dateKey: string;
-      date: string;
-      silver?: (typeof silverRates)[number];
-      gold?: (typeof goldRates)[number];
-    }
-    const byDate = new Map<string, MetalRateRow>();
-    const dayKey = (raw: string) => {
-      const d = new Date(raw);
-      return Number.isNaN(d.getTime()) ? raw : d.toISOString().slice(0, 10);
-    };
-
-    silverRates.forEach((rate) => {
-      const key = dayKey(rate.date);
-      const row = byDate.get(key) ?? { dateKey: key, date: rate.date };
-      row.silver = rate;
-      byDate.set(key, row);
-    });
-    goldRates.forEach((rate) => {
-      const key = dayKey(rate.date);
-      const row = byDate.get(key) ?? { dateKey: key, date: rate.date };
-      row.gold = rate;
-      byDate.set(key, row);
-    });
-
-    return Array.from(byDate.values()).sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    );
-  }, [silverRates, goldRates]);
+  // Rate log for the rate-management table: every save, so morning/noon/evening updates all show.
+  const { data: rateChanges = [], isLoading: rateChangesLoading } = useQuery({
+    queryKey: ['admin-rate-changes'],
+    queryFn: () => adminService.getRateChanges(90),
+    enabled: role === 'admin' || role === 'staff',
+    meta: { errorMessage: 'Failed to load rate history' },
+  });
 
   /* ── Mutations ── */
   const deleteProductMutation = useMutation({
@@ -1084,6 +1059,7 @@ const Admin = () => {
     onSuccess: (_data, payload) => {
       const isGold = /gold/i.test(payload.purity);
       queryClient.invalidateQueries({ queryKey: [isGold ? 'admin-gold-rates' : 'admin-silver-rates'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-rate-changes'] });
       setShowUpdateRate(false);
       toast({ title: isGold ? 'Gold Rate Updated' : 'Silver Rate Updated' });
     },
@@ -1120,7 +1096,7 @@ const Admin = () => {
   });
 
   const updateUserMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { name: string; phone: string; city: string } }) =>
+    mutationFn: ({ id, data }: { id: string; data: { name: string; phone: string; city: string; referredByPhone: string } }) =>
       adminService.updateUser(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
@@ -2223,6 +2199,16 @@ const Admin = () => {
                     { headerName: 'Email', field: 'email', minWidth: 200 },
                     { headerName: 'Phone', field: 'phone', valueFormatter: (c) => c.value || '—' },
                     { headerName: 'City', field: 'city', valueFormatter: (c) => c.value || '—' },
+                    {
+                      headerName: 'Referred by', colId: 'referredBy',
+                      valueGetter: (c) => {
+                        const phone = c.data?.referredByPhone;
+                        if (!phone) return '';
+                        const referrer = allUsers.find((x) => (x.phone ?? '').replace(/\D/g, '').slice(-10) === phone);
+                        return referrer ? `${referrer.name} (${phone})` : phone;
+                      },
+                      valueFormatter: (c) => c.value || '—',
+                    },
                     { headerName: 'Joined', field: 'createdAt', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
                     {
                       headerName: 'Role', colId: 'role', maxWidth: 130, valueGetter: (c) => (c.data?.isAdmin ? 'Admin' : 'Customer'),
@@ -2258,7 +2244,7 @@ const Admin = () => {
                               aria-label={`Edit ${u.name}`}
                               onClick={() => {
                                 setEditingUser({ id: u.id, name: u.name, email: u.email, phone: u.phone, city: u.city, isAdmin: u.isAdmin });
-                                setEditUserForm({ name: u.name, phone: u.phone || '', city: u.city || '' });
+                                setEditUserForm({ name: u.name, phone: u.phone || '', city: u.city || '', referredByPhone: u.referredByPhone || '' });
                               }}
                             >
                               <Edit className="h-4 w-4" />
@@ -2303,11 +2289,23 @@ const Admin = () => {
                 </div>
                 <div>
                   <Label>Phone</Label>
-                  <Input value={editUserForm.phone} onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })} className="mt-1" />
+                  <Input value={editUserForm.phone} inputMode="numeric" onChange={(e) => setEditUserForm({ ...editUserForm, phone: mobileInput(e.target.value) })} className="mt-1" />
                 </div>
                 <div>
                   <Label>City</Label>
                   <Input value={editUserForm.city} onChange={(e) => setEditUserForm({ ...editUserForm, city: e.target.value })} className="mt-1" />
+                </div>
+                <div>
+                  <Label htmlFor="edit-user-referrer">Referred by (mobile)</Label>
+                  <Input
+                    id="edit-user-referrer"
+                    inputMode="numeric"
+                    placeholder="Mobile number of the referrer"
+                    value={editUserForm.referredByPhone}
+                    onChange={(e) => setEditUserForm({ ...editUserForm, referredByPhone: mobileInput(e.target.value) })}
+                    className="mt-1"
+                  />
+                  <p className="text-xs text-muted-foreground mt-1">Filled in automatically when the customer signs up with a referral code or link. Leave blank for none.</p>
                 </div>
                 <Button
                   onClick={() => {
@@ -3763,25 +3761,22 @@ const Admin = () => {
                 <ApiErrorState message="Failed to load silver rates from API" />
               ) : (
                 <DataGrid
-                  rows={metalRateHistory}
-                  getRowId={(r) => r.dateKey}
-                  loading={ratesLoading}
+                  rows={rateChanges}
+                  getRowId={(r) => r.id}
+                  loading={ratesLoading || rateChangesLoading}
                   searchPlaceholder="Search rates…"
                   exportName="kv-metal-rates"
                   emptyText="No metal rates recorded yet."
                   columns={[
-                    { headerName: 'Date', field: 'date', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
-                    { headerName: 'Silver / g', colId: 'silver', type: 'numericColumn', valueGetter: (c) => c.data?.silver?.ratePerGram ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
-                    { headerName: 'Silver / kg', colId: 'silverKg', type: 'numericColumn', valueGetter: (c) => c.data?.silver?.ratePerKg ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
-                    { headerName: 'Gold 22K / g', colId: 'gold', type: 'numericColumn', valueGetter: (c) => c.data?.gold?.ratePerGram ?? null, valueFormatter: (c) => (c.value == null ? '—' : inr(c.value)) },
                     {
-                      headerName: 'Updated by', colId: 'updatedBy',
-                      valueGetter: (c) => {
-                        const silver = c.data?.silver?.updatedBy;
-                        const gold = c.data?.gold?.updatedBy;
-                        return silver && gold ? (silver === gold ? silver : `Silver: ${silver} · Gold: ${gold}`) : silver || gold || '—';
-                      },
+                      headerName: 'Saved at', field: 'changedAt', sort: 'desc',
+                      valueFormatter: (c) => (c.value ? new Date(String(c.value)).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'),
                     },
+                    { headerName: 'Rate for', field: 'date', valueFormatter: (c) => shortDate(c.value) },
+                    { headerName: 'Metal', colId: 'metal', valueGetter: (c) => (c.data?.metal === 'GOLD' ? `Gold ${c.data?.karat ?? 22}K` : 'Silver') },
+                    { headerName: 'Rate / g', field: 'ratePerGram', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    { headerName: 'Rate / kg', field: 'ratePerKg', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
+                    { headerName: 'Updated by', field: 'updatedBy', valueFormatter: (c) => c.value || '—' },
                   ]}
                 />
               )}

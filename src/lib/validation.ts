@@ -19,6 +19,12 @@ export const phoneSchema = z
     return /^[6-9]\d{9}$/.test(d);
   }, 'Enter a valid 10-digit Indian mobile number');
 
+/** What a mobile-number input keeps while typing: digits only, a pasted +91 dropped, at most 10. */
+export const mobileInput = (value: string) => {
+  const d = digitsOnly(value);
+  return (d.length > 10 && d.startsWith('91') ? d.slice(2) : d).slice(0, 10);
+};
+
 export const emailSchema = z
   .string()
   .trim()
@@ -80,16 +86,7 @@ export const contactSchema = z.object({
 export const profileSchema = z.object({
   name: nameSchema,
   email: emailSchema,
-  phone: z
-    .string()
-    .trim()
-    .optional()
-    .refine((v) => {
-      if (!v) return true;
-      let d = digitsOnly(v);
-      if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
-      return /^[6-9]\d{9}$/.test(d);
-    }, 'Enter a valid 10-digit Indian mobile number'),
+  phone: phoneSchema,
   pincode: z
     .string()
     .trim()

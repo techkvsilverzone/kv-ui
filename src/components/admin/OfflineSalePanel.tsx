@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import PrintInvoiceButton from '@/components/admin/PrintInvoiceButton';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/api';
@@ -77,6 +78,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
   const [paymentMethod, setPaymentMethod] = useState<OfflineSalePayload['paymentMethod']>('cash');
   const [couponDraft, setCouponDraft] = useState('');
   const [coupon, setCoupon] = useState('');
+  const [withoutGst, setWithoutGst] = useState(false);
   const [completed, setCompleted] = useState<Order | null>(null);
 
   const forSale = useMemo(() => products.filter((p) => !p.isGiftVoucher), [products]);
@@ -97,8 +99,8 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
   }));
 
   const quote = useQuery({
-    queryKey: ['offline-sale-quote', items, coupon],
-    queryFn: () => adminService.quoteOfflineSale({ items, ...(coupon && { couponCode: coupon }) }),
+    queryKey: ['offline-sale-quote', items, coupon, withoutGst],
+    queryFn: () => adminService.quoteOfflineSale({ items, withoutGst, ...(coupon && { couponCode: coupon }) }),
     enabled: items.length > 0,
     retry: false,
     placeholderData: (previous) => previous,
@@ -114,6 +116,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
       adminService.createOfflineSale({
         items,
         paymentMethod,
+        withoutGst,
         ...(coupon && { couponCode: coupon }),
         ...(saleLocation.trim() && { saleLocation: saleLocation.trim() }),
         customer: { name: (customer.name.trim() || knownCustomer?.name) ?? '', phone: phoneDigits, address: customer.address.trim() },
@@ -158,6 +161,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
     setCustomer({ name: '', phone: '', address: '' });
     setCoupon('');
     setCouponDraft('');
+    setWithoutGst(false);
     setPaymentMethod('cash');
     setCompleted(null);
     setTimeout(() => searchRef.current?.focus(), 0);
@@ -423,6 +427,14 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
           </div>
         </div>
 
+        <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
+          <Label htmlFor="sale-without-gst" className="cursor-pointer">
+            Bill without GST
+            <span className="block text-xs font-normal text-muted-foreground">No GST is added to this sale.</span>
+          </Label>
+          <Switch id="sale-without-gst" checked={withoutGst} onCheckedChange={setWithoutGst} />
+        </div>
+
         {lines.length > 0 && (
           <div className="mt-4 space-y-1.5 rounded-lg bg-muted/50 p-3 text-sm" aria-live="polite">
             {quote.isError ? (
@@ -439,7 +451,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
                     <span>Discount ({quote.data.couponCode})</span><span>−{formatPrice(quote.data.discount)}</span>
                   </div>
                 )}
-                <div className="flex justify-between"><span className="text-muted-foreground">GST ({quote.data.gstPercent}%)</span><span>{formatPrice(quote.data.taxAmount)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">{withoutGst ? 'GST (not billed)' : `GST (${quote.data.gstPercent}%)`}</span><span>{formatPrice(quote.data.taxAmount)}</span></div>
                 <div className="flex justify-between border-t pt-2 text-lg font-bold"><span>Total</span><span>{formatPrice(quote.data.grandTotal)}</span></div>
               </>
             )}

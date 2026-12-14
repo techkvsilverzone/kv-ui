@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { User, Package, Heart, CreditCard, LogOut, Loader2, Eye, CheckCircle2 } from 'lucide-react';
+import { User, Package, Heart, CreditCard, LogOut, Loader2, Eye, CheckCircle2, Share2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { orderService } from '@/services/order';
 import { savingsService } from '@/services/savings';
-import { validateForm, profileSchema } from '@/lib/validation';
+import { validateForm, profileSchema, mobileInput } from '@/lib/validation';
 import type { PhoneVerificationDispatch } from '@/services/auth';
 import Seo from '@/components/Seo';
 
@@ -184,9 +184,10 @@ const Profile = () => {
                   <Input
                     id="phone"
                     value={profileData.phone}
-                    onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
+                    onChange={(e) => setProfileData({ ...profileData, phone: mobileInput(e.target.value) })}
                     className="mt-1"
-                    placeholder="+91 98765 43210"
+                    inputMode="numeric"
+                    placeholder="10-digit mobile number"
                     aria-invalid={!!errors.phone}
                   />
                   {errors.phone && <p className="text-xs text-destructive mt-1">{errors.phone}</p>}
@@ -255,6 +256,39 @@ const Profile = () => {
                 </Button>
               </div>
             </Card>
+
+            {user?.referralCode && (
+              <Card className="p-6 mt-6">
+                <h2 className="font-serif text-xl font-semibold">Refer a friend</h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Share your code or link. When a friend signs up with it, they are linked to you.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <span className="rounded-md border border-dashed px-3 py-1.5 font-mono text-lg font-semibold tracking-wider">
+                    {user.referralCode}
+                  </span>
+                  <Button
+                    variant="outline"
+                    onClick={async () => {
+                      const link = `${window.location.origin}/signup?ref=${user.referralCode}`;
+                      const text = `Join KV Silver Zone with my referral code ${user.referralCode}: ${link}`;
+                      try {
+                        if (navigator.share) await navigator.share({ title: 'KV Silver Zone', text, url: link });
+                        else {
+                          await navigator.clipboard.writeText(link);
+                          toast({ title: 'Link copied', description: link });
+                        }
+                      } catch {
+                        /* the customer closed the share sheet */
+                      }
+                    }}
+                  >
+                    <Share2 className="h-4 w-4 mr-2" />
+                    Share link
+                  </Button>
+                </div>
+              </Card>
+            )}
           </TabsContent>
 
           <TabsContent value="orders">
