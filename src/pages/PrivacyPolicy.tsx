@@ -136,7 +136,7 @@ const PrivacyPolicy = () => (
           <p><strong className="text-foreground font-medium">KV Silver Zone</strong></p>
           <p>14, Rajaram St, Gnanamoorthy Nagar Extn, Ambattur, Chennai 600053</p>
           <p>Email: <a href="mailto:kvszchennai@gmail.com" className="text-primary hover:underline">kvszchennai@gmail.com</a></p>
-          <p>Phone: <a href="tel:+918825649680" className="text-primary hover:underline">(+91) 88256 49680</a></p>
+          <p>Phone: <a href="tel:+918825649680" className="text-primary hover:underline">(+91) 88256 49680</a>, <a href="tel:+919092224666" className="text-primary hover:underline">(+91) 90922 24666</a></p>
         </div>
       </Section>
     </div>

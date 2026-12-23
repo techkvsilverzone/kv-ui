@@ -109,8 +109,8 @@ const OrderConfirmation = () => {
               {
                 step: '01',
                 icon: Package,
-                title: 'Hallmarking & Packing',
-                desc: 'Our artisans verify purity, apply BIS hallmarks, and pack your pieces in our signature gift box.',
+                title: 'Quality Check',
+                desc: 'We check the purity and weight of your pieces before they leave the shop.',
               },
               {
                 step: '02',
@@ -183,19 +183,6 @@ const OrderConfirmation = () => {
             </button>
           </p>
         )}
-
-        {/* Authenticity notice */}
-        <div className="bg-primary/5 border border-primary/15 rounded-lg p-6 mb-12 flex gap-4">
-          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-            <CheckCircle className="h-5 w-5 text-primary" strokeWidth={1.5} />
-          </div>
-          <div>
-            <h4 className="font-serif text-base font-medium text-primary mb-1">Certificate of Authenticity Included</h4>
-            <p className="text-sm text-muted-foreground font-light leading-relaxed">
-              Your package will include a BIS Hallmark certificate and KV Silver Zone authenticity card. These documents verify the purity and craftsmanship of your silver pieces.
-            </p>
-          </div>
-        </div>
 
         {/* CTA row */}
         <div className="flex flex-col sm:flex-row gap-4 justify-center">

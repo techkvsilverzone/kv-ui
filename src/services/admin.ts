@@ -1,9 +1,10 @@
 import { api } from '../lib/api';
 import { ApiError } from '../lib/api';
 import type { Product } from '../context/CartContext';
-import { normalizeOrder, type Order } from './order';
+import { normalizeOrder, type Order, type BuyerTaxId } from './order';
+import type { NewProductPurchaseBill } from './purchase';
 import type { User } from '../context/AuthContext';
-import type { SavingsEnrollment, SavingsAdminUpdatePayload } from './savings';
+import type { SavingsEnrollment, SavingsAdminUpdatePayload, SavingsPaymentMethod } from './savings';
 import type { SchemePlan, SchemePlanInput } from './schemePlan';
 import type { UserIdProof, IdProofVerificationStatus } from './idProof';
 
@@ -25,6 +26,8 @@ export interface OfflineSalePayload extends OfflineSaleQuotePayload {
   paymentMethod: 'cash' | 'upi' | 'card';
   saleLocation?: string;
   customer?: { name?: string; phone?: string; address?: string };
+  /** PAN / GSTIN, required above ₹50,000. */
+  buyer?: BuyerTaxId;
 }
 
 /** One saved silver/gold rate (rates can change several times a day). */
@@ -48,6 +51,8 @@ export interface OfflineSaleQuote {
   couponCode: string | null;
   gstPercent: number;
   taxAmount: number;
+  /** ESTIMATE when billed without GST. */
+  billType?: 'INVOICE' | 'ESTIMATE';
   grandTotal: number;
 }
 
@@ -87,6 +92,14 @@ export const adminService = {
     return orders.map(normalizeOrder);
   },
 
+  /** Owner (2026-12-23): open a scheme for an existing customer at the shop (no customer code). */
+  enrollCustomerInScheme: async (
+    customerId: string,
+    payload: { schemeType: SchemePlan['type']; monthlyAmount: number; holderName: string },
+  ): Promise<SavingsEnrollment> => {
+    return api.post<SavingsEnrollment>(`/admin/users/${customerId}/savings/enroll`, payload);
+  },
+
   getAllSavingsSchemes: async (): Promise<SavingsEnrollment[]> => {
     return api.get<SavingsEnrollment[]>('/admin/savings');
   },
@@ -106,7 +119,7 @@ export const adminService = {
    * scheme's metal. */
   recordSavingsPayment: async (
     id: string,
-    payload: { amount: number; materialRate?: number },
+    payload: { amount: number; materialRate?: number; method?: Exclude<SavingsPaymentMethod, 'ONLINE'>; reference?: string },
   ): Promise<SavingsEnrollment> => {
     return api.post<SavingsEnrollment>(`/admin/savings/${id}/pay`, payload);
   },
@@ -172,8 +185,11 @@ export const adminService = {
     await api.delete(`/admin/scheme-plans/${id}`);
   },
 
-  createProduct: async (productData: Omit<Product, 'id'>): Promise<Product> => {
-    return api.post<Product>('/admin/products', productData);
+  /** With `purchaseBill` (admin only), the opening `quantity` is recorded as bought on that bill. */
+  createProduct: async (
+    productData: Omit<Product, 'id'> & { quantity?: number; purchaseBill?: NewProductPurchaseBill },
+  ): Promise<Product & { purchaseBillError?: string }> => {
+    return api.post<Product & { purchaseBillError?: string }>('/admin/products', productData);
   },
 
   updateProduct: async (id: string, productData: Partial<Product>): Promise<Product> => {

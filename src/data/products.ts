@@ -77,7 +77,7 @@ export const products: Product[] = [
     category: 'Coins',
     weight: '50g',
     purity: 'Silver',
-    description: 'Pure silver coins for investment and gifting. Certified purity with elegant packaging.',
+    description: 'Pure silver coins for investment and gifting. Certified purity.',
     inStock: true,
     isNew: true,
   },

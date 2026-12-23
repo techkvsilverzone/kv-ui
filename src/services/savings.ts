@@ -7,7 +7,24 @@ export interface SavingsEnrollmentPayload {
   startDate: string;
   /** Item 2 (replaced 2026-09-16, was KYC-gated): from POST /savings/enroll/request-otp. */
   otp: string;
+  /** Whose scheme this is: one mobile may hold schemes for several family members. */
+  holderName: string;
 }
+
+/** ONLINE = paid through the site/app; the rest were collected at the shop. */
+export type SavingsPaymentMethod = 'ONLINE' | 'CASH' | 'UPI' | 'CARD' | 'BANK';
+
+export const PAYMENT_MODE_LABELS: Record<SavingsPaymentMethod, string> = {
+  ONLINE: 'Online',
+  CASH: 'Cash',
+  UPI: 'UPI',
+  CARD: 'Card',
+  BANK: 'Bank transfer',
+};
+
+/** "Online", "Cash", "UPI"… for a passbook row (older rows have no method: online). */
+export const paymentModeLabel = (method?: string | null): string =>
+  PAYMENT_MODE_LABELS[(method ?? 'ONLINE') as SavingsPaymentMethod] ?? method ?? 'Online';
 
 export interface SavingsPayment {
   /** Payment row id — shown to the customer as the receipt number. */
@@ -26,7 +43,9 @@ export interface SavingsPayment {
   devidentMaterialRate: number;
   /** `devidentAmount / devidentMaterialRate`, 3dp. 0 when there's no devident. */
   devidentMaterialWeight: number;
-  method?: 'ONLINE' | 'CASH';
+  method?: SavingsPaymentMethod;
+  /** UPI / card / bank reference noted for a payment taken at the shop. */
+  reference?: string | null;
   razorpayPaymentId?: string | null;
   dueMonthKey?: string;
 }
@@ -84,6 +103,8 @@ export interface SavingsEnrollment {
   /** Which metal installments accumulate as. Unset for DIWALI (fixed hamper, not gram-based). */
   metal?: SchemeMetal;
   planName?: string;
+  /** Whose scheme this is (may differ from the account holder). */
+  holderName?: string | null;
   monthlyAmount: number;
   duration: number;
   startDate: string;
@@ -105,6 +126,7 @@ export interface SavingsEnrollment {
  * The passbook number itself is never editable (it's the tracking key already handed out). */
 export interface SavingsAdminUpdatePayload {
   planName?: string;
+  holderName?: string;
   schemeType?: SchemeType;
   metal?: SchemeMetal | null;
   monthlyAmount?: number;
@@ -145,6 +167,11 @@ export const savingsService = {
   /** Track a specific scheme by its passbook number (own schemes only, unless staff/admin). */
   getByPassbookNumber: async (passbookNumber: string): Promise<SavingsEnrollment> => {
     return api.get<SavingsEnrollment>(`/savings/passbook/${encodeURIComponent(passbookNumber.trim())}`);
+  },
+
+  /** A passbook from a signed WhatsApp link (`<passbookNumber>_<token>`), no sign-in needed. */
+  getSharedPassbook: async (key: string): Promise<SavingsEnrollment> => {
+    return api.get<SavingsEnrollment>(`/public/passbooks/${encodeURIComponent(key.trim())}`);
   },
 
   /** Step 1 of paying online. For a FIXED-mode scheme the amount is always the scheme's own

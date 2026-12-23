@@ -15,6 +15,7 @@ import { savingsService } from '@/services/savings';
 import { validateForm, profileSchema, mobileInput } from '@/lib/validation';
 import type { PhoneVerificationDispatch } from '@/services/auth';
 import Seo from '@/components/Seo';
+import { walletService, WALLET_KIND_LABELS } from '@/services/wallet';
 
 const Profile = () => {
   const { user, isAuthenticated, updateProfile, logout, requestPhoneVerification, verifyPhoneOtp } = useAuth();
@@ -67,6 +68,8 @@ const Profile = () => {
     }
   };
 
+  const { data: wallet } = useQuery({ queryKey: ['my-wallet'], queryFn: walletService.getMyWallet, enabled: isAuthenticated });
+  const { data: rewards } = useQuery({ queryKey: ['rewards-config'], queryFn: walletService.getRewardConfig, staleTime: 5 * 60_000 });
   const { data: orders = [], isLoading: ordersLoading } = useQuery({
     queryKey: ['my-orders'],
     queryFn: orderService.getMyOrders,
@@ -257,11 +260,39 @@ const Profile = () => {
               </div>
             </Card>
 
+            {wallet && (wallet.balance > 0 || wallet.transactions.length > 0) && (
+              <Card className="p-6 mt-6">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-serif text-xl font-semibold">KV wallet</h2>
+                  <span className="text-2xl font-bold text-primary">₹{wallet.balance.toLocaleString('en-IN')}</span>
+                </div>
+                <p className="text-sm text-muted-foreground mt-1">Use it at checkout on online orders. It can't be withdrawn as cash.</p>
+                <div className="mt-4 divide-y rounded-lg border text-sm">
+                  {wallet.transactions.slice(0, 10).map((t) => (
+                    <div key={t._id} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div>
+                        <p className="font-medium">{WALLET_KIND_LABELS[t.kind] ?? t.kind}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {t.note} · {new Date(t.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        </p>
+                      </div>
+                      <span className={t.amount < 0 ? 'text-red-600' : 'text-green-700'}>
+                        {t.amount < 0 ? '−' : '+'}₹{Math.abs(t.amount).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
             {user?.referralCode && (
               <Card className="p-6 mt-6">
                 <h2 className="font-serif text-xl font-semibold">Refer a friend</h2>
                 <p className="text-sm text-muted-foreground mt-1">
                   Share your code or link. When a friend signs up with it, they are linked to you.
+                  {rewards?.referralEnabled && rewards.referralAmount > 0 && (
+                    <> You get ₹{rewards.referralAmount.toLocaleString('en-IN')} in your KV wallet when their first order or scheme payment is paid.</>
+                  )}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <span className="rounded-md border border-dashed px-3 py-1.5 font-mono text-lg font-semibold tracking-wider">

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Phone, Mail, MapPin, Facebook, Instagram, Twitter, Youtube } from 'lucide-react';
+import { STORE_PHONES } from '@/lib/contact';
 
 const Footer = () => {
   return (
@@ -59,7 +60,11 @@ const Footer = () => {
               </div>
               <div className="flex items-center gap-3 text-sm text-muted-foreground font-light">
                 <Phone className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span>(+91) 88256 49680</span>
+                <span>
+                  {STORE_PHONES.map((p, i) => (
+                    <span key={p.tel}>{i > 0 && <br />}<a href={`tel:${p.tel}`} className="hover:text-primary">{p.label}</a></span>
+                  ))}
+                </span>
               </div>
               <div className="flex items-center gap-3 text-sm text-muted-foreground font-light">
                 <Mail className="h-4 w-4 shrink-0" strokeWidth={1.5} />

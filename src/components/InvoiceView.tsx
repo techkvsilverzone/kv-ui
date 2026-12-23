@@ -26,6 +26,9 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
     const taxable = subtotal - discount;
     const gstPercent = taxable > 0 ? Math.round((tax / taxable) * 1000) / 10 : 3;
     const isInStore = order.channel === 'OFFLINE';
+    const isEstimate = order.billType === 'ESTIMATE';
+    const wallet = order.walletAmount ?? 0;
+    const buyer = order.buyer;
     // Server-generated sequential invoice number; falls back to the order id for
     // orders created before invoice numbering shipped.
     const invoiceNumber = order.invoiceNumber ?? (order.id ?? order._id ?? '').slice(-10).toUpperCase();
@@ -36,9 +39,9 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
         className="bg-white text-gray-900 p-8 max-w-2xl mx-auto print:p-6 print:shadow-none"
         style={{ fontFamily: 'sans-serif' }}
       >
-        <BillHeader title="Tax Invoice">
+        <BillHeader title={isEstimate ? 'Estimate' : 'Tax Invoice'}>
           <div className="flex justify-between text-sm">
-            <p><span className="text-gray-500">Invoice No: </span><span className="font-semibold">{invoiceNumber}</span></p>
+            <p><span className="text-gray-500">{isEstimate ? 'Estimate No: ' : 'Invoice No: '}</span><span className="font-semibold">{invoiceNumber}</span></p>
             <p><span className="text-gray-500">Date: </span><span className="font-semibold">{formatDate(order.createdAt)}</span></p>
           </div>
         </BillHeader>
@@ -51,6 +54,15 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
             {customerEmail && <p className="text-gray-600">{customerEmail}</p>}
             {order.shippingAddress.phone && <p className="text-gray-600">{order.shippingAddress.phone}</p>}
             {isInStore && order.shippingAddress.address && <p className="text-gray-600">{order.shippingAddress.address}</p>}
+            {buyer?.type === 'COMPANY' && (
+              <p className="text-gray-700">
+                {buyer.company && <>{buyer.company}<br /></>}
+                GSTIN: <span className="font-medium">{buyer.gstin}</span>
+              </p>
+            )}
+            {buyer?.type === 'INDIVIDUAL' && buyer.pan && (
+              <p className="text-gray-700">PAN: <span className="font-medium">{buyer.pan}</span></p>
+            )}
           </div>
           {isInStore ? (
             <div>
@@ -110,10 +122,12 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
                 <span>−{formatPrice(discount)}</span>
               </div>
             )}
-            <div className="flex justify-between">
-              <span className="text-gray-600">GST ({gstPercent}%)</span>
-              <span>{formatPrice(tax)}</span>
-            </div>
+            {!isEstimate && (
+              <div className="flex justify-between">
+                <span className="text-gray-600">GST ({gstPercent}%)</span>
+                <span>{formatPrice(tax)}</span>
+              </div>
+            )}
             {order.deliveryFee > 0 && (
               <div className="flex justify-between">
                 <span className="text-gray-600">Delivery</span>
@@ -130,8 +144,24 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
               <span>Total</span>
               <span>{formatPrice(order.totalAmount)}</span>
             </div>
+            {wallet > 0 && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Paid from wallet</span>
+                  <span>−{formatPrice(wallet)}</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span>Paid online</span>
+                  <span>{formatPrice(order.totalAmount - wallet)}</span>
+                </div>
+              </>
+            )}
           </div>
         </div>
+
+        {isEstimate && (
+          <p className="mb-4 text-xs text-gray-600">This is an estimate, not a tax invoice: no GST has been charged.</p>
+        )}
 
         {/* Payment Info */}
         <div className="text-sm text-gray-600 mb-6">
@@ -141,7 +171,8 @@ const InvoiceView = forwardRef<HTMLDivElement, InvoiceViewProps>(
           ] ?? order.paymentMethod}
         </div>
 
-        <BillFooter amount={order.totalAmount} />
+        {/* Online orders are billed by the system; in-store bills are made by staff and signed. */}
+        <BillFooter amount={order.totalAmount} computerGenerated={isInStore ? undefined : 'invoice'} />
       </div>
     );
   },

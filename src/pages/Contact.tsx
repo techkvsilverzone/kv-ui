@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { MapPin, Phone, Mail, Clock, Send } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, Send, MessageCircle } from 'lucide-react';
+import { STORE_PHONES, STORE_WHATSAPP_URL } from '@/lib/contact';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -69,7 +70,7 @@ const Contact = () => {
     }
   };
 
-  const contactInfo = [
+  const contactInfo: { icon: typeof Phone; title: string; details: string[]; links?: string[] }[] = [
     {
       icon: MapPin,
       title: 'Visit Us',
@@ -78,7 +79,14 @@ const Contact = () => {
     {
       icon: Phone,
       title: 'Call Us',
-      details: ['(+91) 88256 49680'],
+      details: STORE_PHONES.map((p) => p.label),
+      links: STORE_PHONES.map((p) => `tel:${p.tel}`),
+    },
+    {
+      icon: MessageCircle,
+      title: 'WhatsApp Us',
+      details: ['Chat with us on WhatsApp'],
+      links: [STORE_WHATSAPP_URL],
     },
     {
       icon: Mail,
@@ -114,16 +122,27 @@ const Contact = () => {
       {/* Contact Info */}
       <section className="py-16 bg-muted/50">
         <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
             {contactInfo.map((info, index) => (
               <Card key={index} className="p-6 text-center card-hover">
                 <div className="w-14 h-14 mx-auto rounded-full bg-accent/10 flex items-center justify-center mb-4">
                   <info.icon className="h-7 w-7 text-primary" />
                 </div>
                 <h3 className="font-serif text-lg font-semibold mb-2">{info.title}</h3>
-                {info.details.map((detail, i) => (
-                  <p key={i} className="text-sm text-muted-foreground">{detail}</p>
-                ))}
+                {info.details.map((detail, i) =>
+                  info.links?.[i] ? (
+                    <a
+                      key={i}
+                      href={info.links[i]}
+                      {...(info.links[i].startsWith('http') && { target: '_blank', rel: 'noopener noreferrer' })}
+                      className="block text-sm text-muted-foreground hover:text-primary"
+                    >
+                      {detail}
+                    </a>
+                  ) : (
+                    <p key={i} className="text-sm text-muted-foreground">{detail}</p>
+                  ),
+                )}
               </Card>
             ))}
           </div>
@@ -247,9 +266,21 @@ const Contact = () => {
                         <Phone className="h-5 w-5 text-primary mt-1" />
                         <div>
                           <h4 className="font-medium mb-1">Call Us</h4>
-                          <p className="text-muted-foreground text-sm">
-                            (+91) 88256 49680
-                          </p>
+                          {STORE_PHONES.map((p) => (
+                            <a key={p.tel} href={`tel:${p.tel}`} className="block text-muted-foreground text-sm hover:text-primary">
+                              {p.label}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-start gap-4">
+                        <MessageCircle className="h-5 w-5 text-primary mt-1" />
+                        <div>
+                          <h4 className="font-medium mb-1">WhatsApp Us</h4>
+                          <a href={STORE_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="text-muted-foreground text-sm hover:text-primary">
+                            Chat on WhatsApp: (+91) 88256 49680
+                          </a>
                         </div>
                       </div>
 

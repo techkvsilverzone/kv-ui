@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { BillActions, BillFooter, BillHeader } from '@/components/BillParts';
 import { summarizeScheme, type Installment } from '@/lib/savingsSummary';
-import type { SavingsEnrollment } from '@/services/savings';
+import { paymentModeLabel, type SavingsEnrollment } from '@/services/savings';
 
 interface SchemeDetailsViewProps {
   scheme: SavingsEnrollment;
@@ -193,8 +193,8 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
                       <span className="flex items-center gap-1">
                         {isBonus ? (
                           <><Coins className="h-3.5 w-3.5" /> Credited by KV Silver Zone</>
-                        ) : p.method === 'CASH' ? (
-                          <><Store className="h-3.5 w-3.5" /> Paid in store</>
+                        ) : p.method && p.method !== 'ONLINE' ? (
+                          <><Store className="h-3.5 w-3.5" /> Paid at the shop ({paymentModeLabel(p.method)})</>
                         ) : (
                           <><Smartphone className="h-3.5 w-3.5" /> Paid online</>
                         )}
@@ -226,7 +226,7 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
                   {[
                     ['Receipt No', receiptFor.payment.id ?? '—'],
                     ['Passbook No', scheme.passbookNumber ?? '—'],
-                    ['Customer', userName ?? '—'],
+                    ['Customer', scheme.holderName || userName || '—'],
                     ['Mobile', userPhone ?? '—'],
                     ['Plan', scheme.planName ?? scheme.schemeType],
                     [
@@ -249,9 +249,14 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
                       : []),
                     [
                       'Payment mode',
-                      receiptFor.monthNumber === null ? 'Bonus credit' : receiptFor.payment.method === 'CASH' ? 'Cash (in store)' : 'Online',
+                      receiptFor.monthNumber === null
+                        ? 'Bonus credit'
+                        : receiptFor.payment.method && receiptFor.payment.method !== 'ONLINE'
+                          ? `${paymentModeLabel(receiptFor.payment.method)} (at the shop)`
+                          : 'Online',
                     ],
                     ...(receiptFor.payment.razorpayPaymentId ? [['Transaction ID', receiptFor.payment.razorpayPaymentId]] : []),
+                    ...(receiptFor.payment.reference ? [['Reference', receiptFor.payment.reference]] : []),
                   ].map(([k, v]) => (
                     <tr key={k} className="border-b border-gray-200">
                       <td className="py-1.5 pr-4 text-gray-600">{k}</td>
@@ -263,6 +268,8 @@ export default function SchemeDetailsView({ scheme, userName, userPhone, onPay, 
               <BillFooter
                 amount={receiptFor.monthNumber === null ? receiptFor.payment.devidentAmount : receiptFor.payment.amount}
                 note="Thank you for saving with us."
+                // Online payments and bonus credits are recorded by the system; shop collections are signed.
+                computerGenerated={!receiptFor.payment.method || receiptFor.payment.method === 'ONLINE' || receiptFor.monthNumber === null ? 'receipt' : undefined}
               />
             </>
           )}

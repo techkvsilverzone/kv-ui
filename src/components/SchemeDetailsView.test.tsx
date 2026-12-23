@@ -59,7 +59,7 @@ describe('SchemeDetailsView', () => {
     const month2 = cards[1];
     expect(within(month2).getByText('₹240')).toBeInTheDocument();
     expect(within(month2).getByText('4.167 g')).toBeInTheDocument();
-    expect(within(month2).getByText(/Paid in store/)).toBeInTheDocument();
+    expect(within(month2).getByText(/Paid at the shop \(Cash\)/)).toBeInTheDocument();
     expect(within(month2).getByText('Receipt No. 102')).toBeInTheDocument();
     expect(within(month2).getByRole('button', { name: 'Download receipt for Month 2' })).toBeInTheDocument();
   });

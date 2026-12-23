@@ -13,7 +13,7 @@ interface SeoProps {
 
 const SITE_NAME = 'KV Silver Zone';
 const DEFAULT_DESCRIPTION =
-  'Premium BIS-hallmarked silver jewellery, coins and gifts. Live silver rates, savings schemes and insured delivery across India.';
+  'Premium silver jewellery, coins and gifts. Live silver rates, savings schemes and insured delivery across India.';
 
 /**
  * Per-route document head (title, description, Open Graph, Twitter, canonical).

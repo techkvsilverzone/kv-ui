@@ -1,4 +1,5 @@
 import { api } from '../lib/api';
+import type { BuyerTaxId } from './order';
 
 export interface RazorpayOrderPayload {
   /** Server prices the order from these line items; no client amount is trusted. */
@@ -23,6 +24,10 @@ export interface RazorpayOrderPayload {
     pincode?: string;
     phone?: string;
   };
+  /** Spend the wallet balance (the server caps it, leaving at least ₹1 to pay online). */
+  useWallet?: boolean;
+  /** PAN / GSTIN, required above ₹50,000. */
+  buyer?: BuyerTaxId;
 }
 
 export interface RazorpayOrderBreakdown {
@@ -33,6 +38,11 @@ export interface RazorpayOrderBreakdown {
   gstPercent?: number;
   deliveryFee?: number;
   grandTotal?: number;
+  walletBalance?: number;
+  /** Wallet money applied to this order. */
+  walletAmount?: number;
+  /** What Razorpay will charge: grandTotal − walletAmount. */
+  amountPayable?: number;
 }
 
 export interface RazorpayOrder {
@@ -73,6 +83,8 @@ export interface PaymentVerificationPayload {
     paymentMethod: string;
     totalAmount: number;
     couponCode?: string;
+    useWallet?: boolean;
+    buyer?: BuyerTaxId;
   };
 }
 

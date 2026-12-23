@@ -7,11 +7,13 @@ import { useToast } from '@/hooks/use-toast';
 import { invoiceConfigService, DEFAULT_INVOICE_CONFIG } from '@/services/invoiceConfig';
 import { amountInWords } from '@/lib/amountInWords';
 import { downloadPdf } from '@/lib/downloadPdf';
+import { A4_CONTENT_PX, PRINT_PAGE_STYLE, printFitToA4 } from '@/lib/printA4';
+import { STORE_PHONES_TEXT } from '@/lib/contact';
 
 /** The store's own details, used when the admin hasn't filled in Invoice settings (same as the Contact page). */
 const STORE_FALLBACK = {
   companyAddress: '14, Rajaram St, Gnanamoorthy Nagar Extension, Town Planning Colony, Ambattur, Chennai, Tamil Nadu 600053',
-  companyPhone: '(+91) 88256 49680',
+  companyPhone: STORE_PHONES_TEXT,
   companyEmail: 'kvszchennai@gmail.com',
 };
 
@@ -54,8 +56,22 @@ export const BillHeader = ({ title, children }: { title: string; children?: Reac
   );
 };
 
-/** Amount in words, signature block and closing line, as on a shop's printed bill. */
-export const BillFooter = ({ amount, note }: { amount?: number; note?: string }) => {
+/**
+ * Amount in words, signature block and closing line, as on a shop's printed bill. Bills the
+ * system makes on its own (online orders, online scheme payments, passbook statements) pass
+ * `computerGenerated` and carry that line instead of signatures; bills staff make by hand
+ * (in-store sales, collections at the shop) keep the signature block.
+ */
+export const BillFooter = ({
+  amount,
+  note,
+  computerGenerated,
+}: {
+  amount?: number;
+  note?: string;
+  /** e.g. "invoice", "receipt", "statement". */
+  computerGenerated?: string;
+}) => {
   const store = useStoreDetails();
   return (
     <div className="mt-6 text-xs text-gray-700">
@@ -65,13 +81,19 @@ export const BillFooter = ({ amount, note }: { amount?: number; note?: string })
           {amountInWords(amount)}
         </p>
       )}
-      <div className="mt-10 flex items-end justify-between">
-        <p className="text-gray-500">Customer Signature</p>
-        <div className="text-right">
-          <p className="font-semibold">For {store.name}</p>
-          <p className="mt-8 text-gray-500">Authorised Signatory</p>
+      {computerGenerated ? (
+        <p className="mt-6 text-center font-medium text-gray-600">
+          This is a computer generated {computerGenerated}, no signature required.
+        </p>
+      ) : (
+        <div className="mt-10 flex items-end justify-between">
+          <p className="text-gray-500">Customer Signature</p>
+          <div className="text-right">
+            <p className="font-semibold">For {store.name}</p>
+            <p className="mt-8 text-gray-500">Authorised Signatory</p>
+          </div>
         </div>
-      </div>
+      )}
       <p className="mt-4 border-t border-gray-200 pt-2 text-center text-gray-500">
         {note ?? 'Thank you for shopping with us. Visit again!'}
       </p>
@@ -95,7 +117,7 @@ export const BillActions = ({
 }) => {
   const { toast } = useToast();
   const [saving, setSaving] = useState(false);
-  const print = useReactToPrint({ contentRef, documentTitle: filename });
+  const print = useReactToPrint({ contentRef, documentTitle: filename, pageStyle: PRINT_PAGE_STYLE, print: printFitToA4 });
 
   const save = async () => {
     const el = contentRef.current;
@@ -105,7 +127,7 @@ export const BillActions = ({
     const wrapper = el.parentElement;
     const wasHidden = !!wrapper?.classList.contains('hidden');
     if (wasHidden) wrapper!.classList.replace('hidden', 'fixed');
-    if (wasHidden) Object.assign(wrapper!.style, { left: '-10000px', top: '0', width: '800px' });
+    if (wasHidden) Object.assign(wrapper!.style, { left: '-10000px', top: '0', width: `${A4_CONTENT_PX}px` });
     try {
       await downloadPdf(el, filename);
     } catch {

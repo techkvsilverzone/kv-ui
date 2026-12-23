@@ -49,6 +49,11 @@ const DeleteAccount = () => {
                 <Phone className="h-4 w-4" /> Call (+91) 88256 49680
               </a>
             </Button>
+            <Button asChild variant="outline" className="gap-2">
+              <a href="tel:+919092224666">
+                <Phone className="h-4 w-4" /> Call (+91) 90922 24666
+              </a>
+            </Button>
           </div>
 
           <div>

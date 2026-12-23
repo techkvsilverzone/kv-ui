@@ -14,10 +14,12 @@ import { useToast } from '@/hooks/use-toast';
 import { validateForm, signupSchema, mobileInput } from '@/lib/validation';
 import { stallConfigService, DEFAULT_STALL_CONFIG } from '@/services/stallConfig';
 import Seo from '@/components/Seo';
+import { walletService } from '@/services/wallet';
 
 const Signup = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { data: rewards } = useQuery({ queryKey: ['rewards-config'], queryFn: walletService.getRewardConfig, staleTime: 5 * 60_000 });
   const { signup, requestPhoneVerification, verifyPhoneOtp } = useAuth();
   const { toast } = useToast();
   const [showPassword, setShowPassword] = useState(false);
@@ -226,6 +228,11 @@ const Signup = () => {
                 <p className="text-xs text-muted-foreground mt-1">We'll send a verification code here after you sign up.</p>
               </div>
 
+              {rewards?.joiningBonusEnabled && rewards.joiningBonusAmount > 0 && (
+                <p className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
+                  Sign up and get ₹{rewards.joiningBonusAmount.toLocaleString('en-IN')} in your KV wallet to spend on your online orders.
+                </p>
+              )}
               {referralCode ? (
                 <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
                   Referred by code <span className="font-semibold text-foreground">{referralCode}</span>

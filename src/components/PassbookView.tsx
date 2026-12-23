@@ -1,6 +1,7 @@
 import { forwardRef } from 'react';
 import type { SavingsEnrollment } from '@/services/savings';
 import { BillHeader, BillFooter } from '@/components/BillParts';
+import { paymentModeLabel } from '@/services/savings';
 
 interface PassbookViewProps {
   scheme: SavingsEnrollment;
@@ -76,7 +77,7 @@ const CustomerDetails = ({
   <div className="grid grid-cols-2 gap-x-8 gap-y-1 mb-4 border border-gray-300 p-3">
     <div className="flex gap-2">
       <span className="text-gray-500 shrink-0">Name</span>
-      <span className="font-semibold">: {userName ?? '—'}</span>
+      <span className="font-semibold">: {scheme.holderName || userName || '—'}</span>
     </div>
     <div className="flex gap-2">
       <span className="text-gray-500 shrink-0">Ticket No</span>
@@ -139,7 +140,7 @@ function DiwaliPassbook({ scheme, userName, userPhone, userAddress }: PassbookVi
                   <td className="border border-gray-300 px-2 py-1 text-center">{i + 1}</td>
                   <td className="border border-gray-300 px-2 py-1 text-center">{formatDate(r.paidAt)}</td>
                   <td className="border border-gray-300 px-2 py-1 text-right">{formatMoney(r.amount)}</td>
-                  <td className="border border-gray-300 px-2 py-1 text-center">{r.method === 'CASH' ? 'Cash' : 'Online'}</td>
+                  <td className="border border-gray-300 px-2 py-1 text-center">{paymentModeLabel(r.method)}</td>
                 </tr>
               ))
             )}
@@ -198,7 +199,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
       return (
         <div ref={ref} className="bg-white text-gray-900 p-6 max-w-4xl mx-auto print:p-4 print:shadow-none text-sm">
           <DiwaliPassbook scheme={scheme} userName={userName} userPhone={userPhone} userAddress={userAddress} />
-          <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." />
+          <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." computerGenerated="statement" />
         </div>
       );
     }
@@ -327,7 +328,7 @@ const PassbookView = forwardRef<HTMLDivElement, PassbookViewProps>(
         )}
 
         {/* Footer */}
-        <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." />
+        <BillFooter amount={scheme.totalPaid} note="Thank you for saving with us." computerGenerated="statement" />
       </div>
     );
   },

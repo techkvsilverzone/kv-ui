@@ -5,7 +5,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
-import { useLocation, BrowserRouter, Routes, Route } from "react-router-dom";
+import { useLocation, useParams, BrowserRouter, Routes, Route } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
@@ -16,6 +16,7 @@ import Index from "./pages/Index";
 import Shop from "./pages/Shop";
 import SavingsScheme from "./pages/SavingsScheme";
 import SavingsPlanDetails from "./pages/SavingsPlanDetails";
+import { isSharedLink } from "@/lib/sharedLink";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
 import Login from "./pages/Login";
@@ -95,6 +96,12 @@ const applyTheme = (theme: string, isDark: boolean) => {
   }
 };
 
+/** A signed WhatsApp link opens the passbook without signing in; a plain number needs the owner's session. */
+const PassbookRoute = () => {
+  const { passbookNumber = '' } = useParams();
+  return isSharedLink(passbookNumber) ? <SavingsPlanDetails /> : <RequireAuth><SavingsPlanDetails /></RequireAuth>;
+};
+
 const AppContent = () => {
   const location = useLocation();
   const isAdminPath = location.pathname.startsWith('/admin');
@@ -116,7 +123,7 @@ const AppContent = () => {
           <Route path="/" element={<Index />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/savings-scheme" element={<SavingsScheme />} />
-          <Route path="/savings-scheme/passbook/:passbookNumber" element={<RequireAuth><SavingsPlanDetails /></RequireAuth>} />
+          <Route path="/savings-scheme/passbook/:passbookNumber" element={<PassbookRoute />} />
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/login" element={<Login />} />

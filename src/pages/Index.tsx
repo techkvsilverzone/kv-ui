@@ -22,7 +22,7 @@ const Index = () => {
   const arrivalsReveal = useReveal<HTMLDivElement>();
 
   const trustBar = [
-    { icon: Award, title: '100% BIS Hallmarked', description: 'Certified Silver' },
+    { icon: Award, title: 'Weight Verified', description: 'Every piece weighed before billing' },
     { icon: Shield, title: 'Insured Shipping', description: 'Every parcel fully covered' },
     { icon: Headphones, title: 'Concierge Support', description: 'Dedicated relationship managers' },
   ];
@@ -37,7 +37,7 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       <Seo
         title="Premium Silver Jewellery & Coins"
-        description="Shop BIS-hallmarked silver jewellery, coins and gifts at KV Silver Zone. Live silver rates, monthly savings schemes and insured delivery across India."
+        description="Shop silver jewellery, coins and gifts at KV Silver Zone. Live silver rates, monthly savings schemes and insured delivery across India."
         image={heroImage.startsWith('http') ? heroImage : undefined}
       />
       {/* Hero Section */}

@@ -10,18 +10,22 @@ import Seo from '@/components/Seo';
 import { useAuth } from '@/context/AuthContext';
 import { useInstallmentPayment } from '@/hooks/useInstallmentPayment';
 import { ApiError } from '@/lib/api';
+import { isSharedLink } from '@/lib/sharedLink';
 import { addressService } from '@/services/address';
 import { savingsService } from '@/services/savings';
 import { schemePlanService } from '@/services/schemePlan';
 
 /** Full-page plan details for one passbook — its own route so it reads well on phones. */
 const SavingsPlanDetails = () => {
-  const { passbookNumber = '' } = useParams();
+  const { passbookNumber: param = '' } = useParams();
   const { user } = useAuth();
+  // A WhatsApp link carries `<passbook>_<token>` and opens without signing in (isSharedLink).
+  const shared = isSharedLink(param);
+  const passbookNumber = shared ? param.slice(0, param.lastIndexOf('_')) : param;
 
   const { data: scheme, isLoading, error, refetch } = useQuery({
-    queryKey: ['savings-passbook', passbookNumber],
-    queryFn: () => savingsService.getByPassbookNumber(passbookNumber),
+    queryKey: ['savings-passbook', param],
+    queryFn: () => (shared ? savingsService.getSharedPassbook(param) : savingsService.getByPassbookNumber(param)),
     retry: false,
   });
   const { data: plans = [] } = useQuery({ queryKey: ['scheme-plans'], queryFn: schemePlanService.getPlans });

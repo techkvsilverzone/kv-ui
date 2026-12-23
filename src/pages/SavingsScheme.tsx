@@ -88,6 +88,8 @@ const SavingsScheme = () => {
   // admin-reviewed ID proof — instant/self-serve rather than waiting on async review.
   const [showOtpForm, setShowOtpForm] = useState(false);
   const [enrollOtp, setEnrollOtp] = useState('');
+  // Owner (2026-12-23): one mobile can hold schemes for several people; the name says whose this is.
+  const [holderName, setHolderName] = useState('');
   const [otpChannel, setOtpChannel] = useState<'whatsapp' | 'email' | null>(null);
   const [isRequestingOtp, setIsRequestingOtp] = useState(false);
 
@@ -198,6 +200,7 @@ const SavingsScheme = () => {
         monthlyAmount: isFlexiblePlan ? (selectedPlan.minPaymentAmount ?? 0) : (selectedAmount as number),
         startDate: today.toISOString().split('T')[0],
         otp,
+        holderName: holderName.trim(),
       });
 
       toast({
@@ -239,6 +242,7 @@ const SavingsScheme = () => {
       const result = await savingsService.requestEnrollOtp();
       setOtpChannel(result.channel);
       setEnrollOtp('');
+      setHolderName('');
       setShowOtpForm(true);
     } catch (error) {
       toast({
@@ -251,7 +255,13 @@ const SavingsScheme = () => {
     }
   };
 
+  const holderNameValid = holderName.trim().length >= 2;
+
   const handleConfirmEnrollOtp = async () => {
+    if (!holderNameValid) {
+      toast({ title: 'Enter the scheme holder\'s name', description: 'Whose scheme is this? Enter their full name.', variant: 'destructive' });
+      return;
+    }
     if (!enrollOtp.trim()) {
       toast({ title: 'Enter the code', description: 'Enter the confirmation code sent to your phone.', variant: 'destructive' });
       return;
@@ -354,6 +364,7 @@ const SavingsScheme = () => {
                       <div className="flex justify-between items-start mb-3">
                         <div>
                           <p className="text-xs text-muted-foreground">{scheme.planName ?? scheme.schemeType}</p>
+                          {scheme.holderName && <p className="text-sm font-medium">{scheme.holderName}</p>}
                           <p className="text-xs text-muted-foreground">
                             {scheme.passbookNumber ? `Passbook #${scheme.passbookNumber}` : 'Passbook pending first payment'}
                           </p>
@@ -907,17 +918,32 @@ const SavingsScheme = () => {
                 : "We've sent a confirmation code to your WhatsApp — enter it below to complete your enrollment."}
             </p>
             <div>
+              <Label htmlFor="holderName">Scheme holder's name</Label>
+              <Input
+                id="holderName"
+                autoComplete="name"
+                autoFocus
+                value={holderName}
+                onChange={(e) => setHolderName(e.target.value)}
+                placeholder="Full name of the person this scheme is for"
+                className="mt-1"
+                maxLength={200}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">
+                You can open schemes for family members on your number; this name goes on the passbook.
+              </p>
+            </div>
+            <div>
               <Label htmlFor="enrollOtp">Confirmation Code</Label>
               <Input
                 id="enrollOtp"
                 inputMode="numeric"
-                autoFocus
                 value={enrollOtp}
                 onChange={(e) => setEnrollOtp(e.target.value)}
                 className="mt-1"
               />
             </div>
-            <Button className="w-full btn-shine" onClick={handleConfirmEnrollOtp} disabled={isEnrolling || !enrollOtp.trim()}>
+            <Button className="w-full btn-shine" onClick={handleConfirmEnrollOtp} disabled={isEnrolling || !enrollOtp.trim() || !holderNameValid}>
               {isEnrolling ? 'Enrolling...' : 'Confirm & Enroll'}
             </Button>
           </div>

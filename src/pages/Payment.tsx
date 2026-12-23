@@ -34,6 +34,9 @@ import { ApiError } from '@/lib/api';
 import { validateForm, shippingAddressSchema } from '@/lib/validation';
 import { loadRazorpayScript } from '@/lib/razorpay';
 import Seo from '@/components/Seo';
+import BuyerTaxIdFields from '@/components/BuyerTaxIdFields';
+import { BUYER_ID_THRESHOLD, EMPTY_BUYER, buyerTaxIdErrors, toBuyerPayload, type BuyerTaxIdForm } from '@/lib/buyerTaxId';
+import { walletService } from '@/services/wallet';
 
 const SAVED_ADDRESS_KEY = 'kv-silver-address';
 
@@ -78,6 +81,16 @@ const Payment = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Server quote from create-order, shown for confirmation before Razorpay opens.
   const [quote, setQuote] = useState<RazorpayOrder | null>(null);
+  const [useWallet, setUseWallet] = useState(true);
+  const [buyer, setBuyer] = useState<BuyerTaxIdForm>(EMPTY_BUYER);
+  const [buyerErrors, setBuyerErrors] = useState<Partial<Record<keyof BuyerTaxIdForm, string>>>({});
+
+  const { data: wallet } = useQuery({
+    queryKey: ['my-wallet'],
+    queryFn: walletService.getMyWallet,
+    enabled: isAuthenticated,
+  });
+  const walletBalance = wallet?.balance ?? 0;
 
   // Account-bound address book (server). Falls back to the localStorage prefill for guests.
   const { data: savedAddresses = [] } = useQuery({
@@ -177,6 +190,9 @@ const Payment = () => {
   });
   const subtotal = summary.subtotal;
   const totalWithTax = summary.total;
+  // Display estimate; the server applies the wallet (leaving at least ₹1 for Razorpay).
+  const walletEstimate = useWallet && walletBalance > 0 ? Math.max(0, Math.min(walletBalance, totalWithTax - 1)) : 0;
+  const needsBuyerId = totalWithTax > BUYER_ID_THRESHOLD;
 
   const handleApplyCoupon = async () => {
     if (!couponCode.trim()) return;
@@ -235,6 +251,8 @@ const Payment = () => {
         // Full address (not just pincode) so the initial order amount already
         // includes the zone delivery charge — must match what /verify recomputes.
         shippingAddress: address,
+        useWallet: useWallet && walletBalance > 0,
+        buyer: toBuyerPayload(buyer),
       });
       setQuote(razorpayOrder);
     } catch (error) {
@@ -285,12 +303,15 @@ const Payment = () => {
                 paymentMethod: 'razorpay',
                 totalAmount: razorpayOrder.breakdown?.grandTotal ?? razorpayOrder.amount / 100,
                 couponCode: appliedCoupon || undefined,
+                useWallet: (razorpayOrder.breakdown?.walletAmount ?? 0) > 0,
+                buyer: toBuyerPayload(buyer),
               },
             });
 
             if (verifyResult.success) {
               persistAddress();
               toast({ title: 'Payment Successful!', description: 'Your order has been placed.' });
+              queryClient.invalidateQueries({ queryKey: ['my-wallet'] });
               clearCart();
               navigate(`/order/${verifyResult.orderId}`);
             }
@@ -325,6 +346,12 @@ const Payment = () => {
       return;
     }
     setErrors({});
+    const idErrors = buyerTaxIdErrors(buyer, needsBuyerId);
+    setBuyerErrors(idErrors);
+    if (Object.keys(idErrors).length > 0) {
+      toast({ title: 'PAN or GSTIN needed', description: Object.values(idErrors)[0], variant: 'destructive' });
+      return;
+    }
 
     setIsProcessing(true);
     await requestQuote();
@@ -333,6 +360,8 @@ const Payment = () => {
 
   const breakdown = quote?.breakdown;
   const quoteTotal = breakdown?.grandTotal ?? (quote ? quote.amount / 100 : 0);
+  // What Razorpay charges: the total less any wallet money.
+  const quotePayable = quote ? quote.amount / 100 : 0;
 
   if (items.length === 0) {
     navigate('/cart');
@@ -437,7 +466,27 @@ const Payment = () => {
                   <span className="text-xs text-muted-foreground">Card, UPI, Net Banking, Wallets</span>
                 </div>
               </div>
+              {walletBalance > 0 && (
+                <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-lg border border-border p-4">
+                  <Checkbox checked={useWallet} onCheckedChange={(c) => setUseWallet(c === true)} />
+                  <div className="flex-1">
+                    <span className="block">Use my KV wallet balance</span>
+                    <span className="text-xs text-muted-foreground">{formatPrice(walletBalance)} available</span>
+                  </div>
+                </label>
+              )}
             </Card>
+
+            {(needsBuyerId || buyer.pan || buyer.gstin) && (
+              <Card className="p-6">
+                <h2 className="font-serif text-xl font-semibold mb-4">PAN / GSTIN</h2>
+                <BuyerTaxIdFields
+                  value={buyer}
+                  onChange={(next) => { setBuyer(next); setBuyerErrors({}); }}
+                  errors={buyerErrors}
+                />
+              </Card>
+            )}
           </div>
 
           {/* Order Summary */}
@@ -519,6 +568,12 @@ const Payment = () => {
                   <span>Estimated total</span>
                   <span className="text-primary">{formatPrice(totalWithTax)}</span>
                 </div>
+                {walletEstimate > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-green-600">From your wallet</span>
+                    <span className="text-green-600">-{formatPrice(walletEstimate)}</span>
+                  </div>
+                )}
                 <p className="text-xs text-muted-foreground">The final amount is confirmed before you pay.</p>
               </div>
 
@@ -532,7 +587,7 @@ const Payment = () => {
                   'Processing...'
                 ) : (
                   <>
-                    Review & Pay · est. {formatPrice(totalWithTax)}
+                    Review & Pay · est. {formatPrice(totalWithTax - walletEstimate)}
                     <CheckCircle className="ml-2 h-5 w-5" />
                   </>
                 )}
@@ -578,12 +633,24 @@ const Payment = () => {
                 <span>Total</span>
                 <span className="text-primary">{formatPrice(quoteTotal)}</span>
               </div>
+              {(breakdown.walletAmount ?? 0) > 0 && (
+                <>
+                  <div className="flex justify-between text-green-600">
+                    <span>From your wallet</span>
+                    <span>-{formatPrice(breakdown.walletAmount ?? 0)}</span>
+                  </div>
+                  <div className="flex justify-between text-base font-semibold">
+                    <span>To pay now</span>
+                    <span>{formatPrice(quotePayable)}</span>
+                  </div>
+                </>
+              )}
             </div>
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Back</AlertDialogCancel>
             <AlertDialogAction onClick={() => quote && openCheckout(quote)}>
-              Pay {formatPrice(quoteTotal)}
+              Pay {formatPrice(quotePayable)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

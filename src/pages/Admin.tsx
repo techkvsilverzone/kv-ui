@@ -6,6 +6,7 @@ import {
   Users,
   ShoppingCart,
   DollarSign,
+  Wallet,
   Eye,
   Edit,
   Trash2,
@@ -20,6 +21,7 @@ import {
   Scale,
   History,
   ArrowLeft,
+  PiggyBank,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -54,7 +56,7 @@ import { useToast } from '@/hooks/use-toast';
 import { adminService } from '@/services/admin';
 import { authService } from '@/services/auth';
 import { productService } from '@/services/product';
-import type { SavingsEnrollment, SavingsAdminUpdatePayload } from '@/services/savings';
+import { paymentModeLabel, type SavingsEnrollment, type SavingsAdminUpdatePayload } from '@/services/savings';
 import type { SchemePlan, SchemePlanInput, SchemeTier } from '@/services/schemePlan';
 import type { UserIdProof } from '@/services/idProof';
 import { normalizeImageSrc } from '@/lib/image';
@@ -81,6 +83,13 @@ import { ApiError } from '@/lib/api';
 import { compressImage } from '@/lib/image';
 import { productFormErrors, validateCharge, type ProductFieldErrors, type ProductFormValues } from '@/lib/productForm';
 import { mobileInput } from '@/lib/validation';
+import { countRateChanges, daySummary } from '@/lib/rateChanges';
+import { walletService } from '@/services/wallet';
+import RewardsSettingsCard from '@/components/admin/RewardsSettingsCard';
+import PurchasesPanel from '@/components/admin/PurchasesPanel';
+import NewProductPurchaseBillFields, { EMPTY_PRODUCT_BILL, productBillError, toProductBill } from '@/components/admin/NewProductPurchaseBillFields';
+import CustomerWalletDialog from '@/components/admin/CustomerWalletDialog';
+import EnrolSchemeDialog from '@/components/admin/EnrolSchemeDialog';
 import { Badge } from '@/components/ui/badge';
 
 /** Human-readable labels for the savings scheme catalog's `SchemeType` values. */
@@ -388,7 +397,7 @@ const ChargeInput = ({
 /** Every admin tab's route segment — 'theme' is additionally gated to non-staff at render time. */
 const ADMIN_TABS = [
   'dashboard', 'reports', 'products', 'orders', 'in-store-sale', 'customers', 'savings', 'coupons',
-  'silver-rates', 'shipping', 'filters', 'inventory', 'theme',
+  'silver-rates', 'shipping', 'filters', 'inventory', 'purchases', 'theme',
 ] as const;
 type AdminTab = (typeof ADMIN_TABS)[number];
 
@@ -435,6 +444,7 @@ const Admin = () => {
   const activeTab: AdminTab = isTabAccessible ? (requestedTab as AdminTab) : 'dashboard';
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderChannelFilter, setOrderChannelFilter] = useState<'all' | 'ONLINE' | 'OFFLINE'>('all');
+  const [orderBillFilter, setOrderBillFilter] = useState<'all' | 'INVOICE' | 'ESTIMATE'>('all');
   const [showAddCoupon, setShowAddCoupon] = useState(false);
   const [showUpdateRate, setShowUpdateRate] = useState(false);
 
@@ -444,6 +454,8 @@ const Admin = () => {
   const [editProductForm, setEditProductForm] = useState({ name: '', price: '', originalPrice: '', images: [] as string[], material: '', category: '', subcategory: '', tags: [] as string[], weight: '', purity: '', description: '', inStock: true, variants: [] as ProductVariant[], isFixedPrice: false, makingChargeType: 'percentage' as ChargeType, makingChargeValue: '', wastageType: 'percentage' as ChargeType, wastageValue: '' });
 
   // Edit user modal state
+  const [walletCustomer, setWalletCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [enrolCustomer, setEnrolCustomer] = useState<{ id: string; name: string } | null>(null);
   const [editingUser, setEditingUser] = useState<{ id: string; name: string; email: string; phone?: string; city?: string; isAdmin?: boolean } | null>(null);
   const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', city: '', referredByPhone: '' });
 
@@ -451,6 +463,7 @@ const Admin = () => {
   const [editingSavings, setEditingSavings] = useState<SavingsEnrollment | null>(null);
   const [savingsEditForm, setSavingsEditForm] = useState({
     planName: '',
+    holderName: '',
     monthlyAmount: '',
     duration: '11',
     totalPaid: '',
@@ -468,7 +481,12 @@ const Admin = () => {
 
   // Record Collection dialog (admin + staff)
   const [recordingPaymentScheme, setRecordingPaymentScheme] = useState<SavingsEnrollment | null>(null);
-  const [recordPaymentForm, setRecordPaymentForm] = useState({ amount: '', materialRate: '' });
+  const [recordPaymentForm, setRecordPaymentForm] = useState<{
+    amount: string;
+    materialRate: string;
+    method: 'CASH' | 'UPI' | 'CARD' | 'BANK';
+    reference: string;
+  }>({ amount: '', materialRate: '', method: 'CASH', reference: '' });
 
   // Savings table type filter (client-side)
   const [schemeTypeFilter, setSchemeTypeFilter] = useState('all');
@@ -699,6 +717,11 @@ const Admin = () => {
     meta: { errorMessage: 'Failed to load orders' },
   });
 
+  const { data: walletBalances = {} } = useQuery({
+    queryKey: ['admin-wallet-balances'],
+    queryFn: walletService.adminGetBalances,
+    enabled: role === 'admin',
+  });
   const { data: allUsers = [], isLoading: usersLoading, isError: usersError } = useQuery({
     queryKey: ['admin-users'],
     queryFn: adminService.getAllUsers,
@@ -804,6 +827,7 @@ const Admin = () => {
     enabled: role === 'admin' || role === 'staff',
     meta: { errorMessage: 'Failed to load rate history' },
   });
+  const countedRateChanges = useMemo(() => countRateChanges(rateChanges), [rateChanges]);
 
   /* ── Mutations ── */
   const deleteProductMutation = useMutation({
@@ -814,9 +838,12 @@ const Admin = () => {
     },
   });
 
+  const [productBill, setProductBill] = useState(EMPTY_PRODUCT_BILL);
   const createProductMutation = useMutation({
     mutationFn: adminService.createProduct,
-    onSuccess: () => {
+    onSuccess: (created) => {
+      if (created.purchaseBillError) toast({ variant: 'destructive', title: 'Purchase bill not saved', description: created.purchaseBillError });
+      setProductBill(EMPTY_PRODUCT_BILL);
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       navigate('/admin/products');
       setProductForm({ name: '', price: '', originalPrice: '', images: [], material: '', category: '', subcategory: '', tags: [], weight: '', purity: '925', description: '', inStock: true, variants: [], isFixedPrice: false, makingChargeType: 'percentage', makingChargeValue: '', wastageType: 'percentage', wastageValue: '' });
@@ -888,12 +915,12 @@ const Admin = () => {
   });
 
   const recordSavingsPaymentMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: { amount: number; materialRate?: number } }) =>
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof adminService.recordSavingsPayment>[1] }) =>
       adminService.recordSavingsPayment(id, data),
     onSuccess: (updatedScheme) => {
       queryClient.invalidateQueries({ queryKey: ['admin-savings'] });
       setRecordingPaymentScheme(null);
-      setRecordPaymentForm({ amount: '', materialRate: '' });
+      setRecordPaymentForm({ amount: '', materialRate: '', method: 'CASH', reference: '' });
       // The row this call just created is the most recently paid real row on the returned scheme.
       const realPayments = (updatedScheme.payments ?? []).filter((p) => p.amount > 0);
       const credited = realPayments.reduce<typeof realPayments[number] | undefined>(
@@ -1332,7 +1359,8 @@ const Admin = () => {
   const filteredOrders = allOrders.filter(
     (o) =>
       (orderStatusFilter === 'all' || o.status === orderStatusFilter) &&
-      (orderChannelFilter === 'all' || o.channel === orderChannelFilter),
+      (orderChannelFilter === 'all' || o.channel === orderChannelFilter) &&
+      (orderBillFilter === 'all' || o.billType === orderBillFilter),
   );
 
   const availableSchemeTypes = Array.from(new Set(allSavings.map((s) => s.schemeType).filter(Boolean)));
@@ -1424,7 +1452,14 @@ const Admin = () => {
 
   const handleCreateProduct = () => {
     if (productFormBlocked(productForm, setCreateTried, setCreateServerErrs)) return;
+    const billError = role === 'admin' ? productBillError(productBill) : null;
+    if (billError) {
+      toast({ variant: 'destructive', title: 'Check the purchase bill', description: billError });
+      return;
+    }
+    const purchaseBill = role === 'admin' ? toProductBill(productBill) : undefined;
     createProductMutation.mutate({
+      ...(purchaseBill && { purchaseBill, quantity: Number(productBill.quantity) }),
       name: productForm.name,
       price: Number(productForm.price),
       originalPrice: productForm.originalPrice ? Number(productForm.originalPrice) : undefined,
@@ -1737,6 +1772,9 @@ const Admin = () => {
                           <Label htmlFor="prod-desc">Description</Label>
                           <Textarea id="prod-desc" value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} className="mt-1" rows={3} />
                         </div>
+                        {role === 'admin' && (
+                          <NewProductPurchaseBillFields value={productBill} onChange={setProductBill} productWeight={productForm.weight} />
+                        )}
                         <Button onClick={handleCreateProduct} disabled={createProductMutation.isPending}>
                           {createProductMutation.isPending ? 'Creating...' : 'Create Product'}
                         </Button>
@@ -2026,6 +2064,9 @@ const Admin = () => {
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="font-serif text-2xl font-semibold">{order.invoiceNumber || `Order #${order.id.slice(-6)}`}</h2>
                     <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">{isInStore ? 'In-store' : 'Online'}</span>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${order.billType === 'ESTIMATE' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
+                      {order.billType === 'ESTIMATE' ? 'Estimate (no GST)' : 'Tax invoice'}
+                    </span>
                     <span className="text-sm text-muted-foreground">{new Date(order.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
                   </div>
                   <div className="grid gap-4 lg:grid-cols-3">
@@ -2064,9 +2105,12 @@ const Admin = () => {
                         {(order.couponDiscount ?? 0) > 0 && (
                           <div className="flex justify-between"><span className="text-muted-foreground">Discount{order.couponCode ? ` (${order.couponCode})` : ''}</span><span>−{formatPrice(order.couponDiscount ?? 0)}</span></div>
                         )}
-                        <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span>{formatPrice(order.taxAmount)}</span></div>
+                        {order.billType !== 'ESTIMATE' && <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span>{formatPrice(order.taxAmount)}</span></div>}
                         {order.deliveryFee > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span>{formatPrice(order.deliveryFee)}</span></div>}
                         <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>Total</span><span>{formatPrice(order.totalAmount)}</span></div>
+                        {order.walletAmount > 0 && (
+                          <div className="flex justify-between"><span className="text-muted-foreground">Paid from wallet</span><span>−{formatPrice(order.walletAmount)}</span></div>
+                        )}
                       </div>
                     </Card>
                     <div className="space-y-4">
@@ -2092,6 +2136,12 @@ const Admin = () => {
                       <Card className="p-5">
                         <h3 className="mb-2 font-semibold">Payment</h3>
                         <p className="text-sm">{order.paymentMethod?.toUpperCase()}{order.paymentStatus ? ` · ${order.paymentStatus}` : ''}</p>
+                        {order.buyer?.type === 'COMPANY' && (
+                          <p className="mt-1 text-sm text-muted-foreground">{order.buyer.company ? `${order.buyer.company} · ` : ''}GSTIN {order.buyer.gstin}</p>
+                        )}
+                        {order.buyer?.type === 'INDIVIDUAL' && order.buyer.pan && (
+                          <p className="mt-1 text-sm text-muted-foreground">PAN {order.buyer.pan}</p>
+                        )}
                       </Card>
                       <Card className="p-5">
                         <Label htmlFor="order-status">Order status</Label>
@@ -2132,6 +2182,14 @@ const Admin = () => {
                           <SelectItem value="OFFLINE">In-store</SelectItem>
                         </SelectContent>
                       </Select>
+                      <Select value={orderBillFilter} onValueChange={(v) => setOrderBillFilter(v as typeof orderBillFilter)}>
+                        <SelectTrigger className="h-9 w-40" aria-label="Filter by bill type"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Invoices & estimates</SelectItem>
+                          <SelectItem value="INVOICE">Invoices (GST)</SelectItem>
+                          <SelectItem value="ESTIMATE">Estimates (no GST)</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <Select value={orderStatusFilter} onValueChange={setOrderStatusFilter}>
                         <SelectTrigger className="h-9 w-36" aria-label="Filter by status"><SelectValue placeholder="Filter status" /></SelectTrigger>
                         <SelectContent>
@@ -2149,7 +2207,8 @@ const Admin = () => {
                     </>
                   }
                   columns={[
-                    { headerName: 'Invoice', colId: 'invoice', valueGetter: (c) => c.data?.invoiceNumber || `#${c.data?.id.slice(-6)}`, minWidth: 150 },
+                    { headerName: 'Bill no.', colId: 'invoice', valueGetter: (c) => c.data?.invoiceNumber || `#${c.data?.id.slice(-6)}`, minWidth: 150 },
+                    { headerName: 'Bill', colId: 'billType', valueGetter: (c) => (c.data?.billType === 'ESTIMATE' ? 'Estimate' : 'Invoice'), maxWidth: 120 },
                     { headerName: 'Date', field: 'createdAt', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
                     {
                       headerName: 'Customer', colId: 'customer',
@@ -2176,6 +2235,9 @@ const Admin = () => {
             </Card>
             )}
           </TabsContent>
+
+          <CustomerWalletDialog customer={walletCustomer} onClose={() => setWalletCustomer(null)} />
+          <EnrolSchemeDialog customer={enrolCustomer} onClose={() => setEnrolCustomer(null)} />
 
           <TabsContent value="in-store-sale">
             <OfflineSalePanel products={allProducts} customers={allUsers} />
@@ -2211,18 +2273,45 @@ const Admin = () => {
                     },
                     { headerName: 'Joined', field: 'createdAt', valueFormatter: (c) => shortDate(c.value), sort: 'desc' },
                     {
+                      headerName: 'Wallet', colId: 'wallet', type: 'numericColumn', maxWidth: 130,
+                      valueGetter: (c) => (c.data ? walletBalances[c.data.id] ?? 0 : 0),
+                      valueFormatter: (c) => inr(c.value),
+                    },
+                    {
                       headerName: 'Role', colId: 'role', maxWidth: 130, valueGetter: (c) => (c.data?.isAdmin ? 'Admin' : 'Customer'),
                       cellRenderer: (c: { value?: string }) => (
                         <span className={`rounded-full px-2 py-0.5 text-xs ${c.value === 'Admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{c.value}</span>
                       ),
                     },
                     {
-                      headerName: '', colId: 'actions', width: 140, flex: 0, sortable: false, filter: false, pinned: 'right',
+                      headerName: '', colId: 'actions', width: 220, flex: 0, sortable: false, filter: false, pinned: 'right',
                       cellRenderer: (c: { data?: (typeof allUsers)[number] }) => {
                         const u = c.data;
                         if (!u) return null;
                         return (
                           <div className="flex h-full items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setEnrolCustomer({ id: u.id, name: u.name })}
+                              aria-label={`Enrol ${u.name} in a scheme`}
+                              title="Enrol in scheme"
+                            >
+                              <PiggyBank className="h-4 w-4" />
+                            </Button>
+                            {role === 'admin' && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => setWalletCustomer({ id: u.id, name: u.name })}
+                                aria-label={`Wallet of ${u.name}`}
+                                title="Wallet"
+                              >
+                                <Wallet className="h-4 w-4" />
+                              </Button>
+                            )}
                             {role === 'admin' && (
                               <Button
                                 variant="ghost"
@@ -2493,9 +2582,10 @@ const Admin = () => {
                   columns={[
                     { headerName: 'Passbook', field: 'passbookNumber', valueFormatter: (c) => c.value || '—', minWidth: 130 },
                     {
-                      headerName: 'Customer', colId: 'customer', minWidth: 150,
+                      headerName: 'Account', colId: 'customer', minWidth: 150,
                       valueGetter: (c) => (typeof c.data?.userId === 'string' ? c.data.userId : c.data?.userId?.name || c.data?.userId?.email || '—'),
                     },
+                    { headerName: 'Scheme holder', field: 'holderName', minWidth: 150, valueFormatter: (c) => c.value || '—' },
                     { headerName: 'Plan', colId: 'plan', minWidth: 170, valueGetter: (c) => c.data && (c.data.planName || SCHEME_TYPE_LABELS[c.data.schemeType] || c.data.schemeType) },
                     { headerName: 'Monthly', field: 'monthlyAmount', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
                     { headerName: 'Total paid', field: 'totalPaid', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
@@ -2518,7 +2608,7 @@ const Admin = () => {
                     },
                     { headerName: 'Started', field: 'startDate', valueFormatter: (c) => shortDate(c.value) },
                     {
-                      headerName: '', colId: 'actions', width: 210, flex: 0, sortable: false, filter: false, pinned: 'right',
+                      headerName: '', colId: 'actions', width: 270, flex: 0, sortable: false, filter: false, pinned: 'right',
                       cellRenderer: (c: { data?: SavingsEnrollment }) => {
                         const s = c.data;
                         if (!s) return null;
@@ -2535,15 +2625,17 @@ const Admin = () => {
                             </Button>
                             {(role === 'admin' || role === 'staff') && (
                               <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Record Collection"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-1 px-2"
+                                title="Record a payment made at the shop (cash, UPI, card, bank)"
                                 onClick={() => {
                                   setRecordingPaymentScheme(s);
-                                  setRecordPaymentForm({ amount: String(s.monthlyAmount), materialRate: '' });
+                                  setRecordPaymentForm({ amount: String(s.monthlyAmount), materialRate: '', method: 'CASH', reference: '' });
                                 }}
                               >
-                                <DollarSign className="h-4 w-4" />
+                                <Plus className="h-3.5 w-3.5" />
+                                Payment
                               </Button>
                             )}
                             {role === 'admin' && (
@@ -2556,6 +2648,7 @@ const Admin = () => {
                                   setEditingSavings(s);
                                   setSavingsEditForm({
                                     planName: s.planName || '',
+                                    holderName: s.holderName || '',
                                     monthlyAmount: String(s.monthlyAmount),
                                     duration: String(s.duration),
                                     totalPaid: String(s.totalPaid),
@@ -2684,6 +2777,16 @@ const Admin = () => {
                 <div>
                   <Label>Passbook Number</Label>
                   <Input value={editingSavings?.passbookNumber ?? ''} disabled className="mt-1 text-muted-foreground" />
+                </div>
+                <div>
+                  <Label htmlFor="savings-holder-name">Scheme holder</Label>
+                  <Input
+                    id="savings-holder-name"
+                    value={savingsEditForm.holderName}
+                    onChange={(e) => setSavingsEditForm({ ...savingsEditForm, holderName: e.target.value })}
+                    className="mt-1"
+                    maxLength={200}
+                  />
                 </div>
                 <div>
                   <Label htmlFor="savings-plan-name">Plan Name</Label>
@@ -2828,6 +2931,7 @@ const Admin = () => {
                       id: editingSavings._id,
                       data: {
                         planName: savingsEditForm.planName,
+                        ...(savingsEditForm.holderName.trim() && { holderName: savingsEditForm.holderName.trim() }),
                         monthlyAmount: Number(savingsEditForm.monthlyAmount),
                         duration: Number(savingsEditForm.duration),
                         totalPaid: Number(savingsEditForm.totalPaid),
@@ -2898,7 +3002,7 @@ const Admin = () => {
                                 <TableCell>{i + 1}</TableCell>
                                 <TableCell className="text-xs">{new Date(r.paidAt).toLocaleDateString()}</TableCell>
                                 <TableCell>{formatPrice(r.amount)}</TableCell>
-                                <TableCell className="text-xs">{r.method === 'CASH' ? 'Cash' : 'Online'}</TableCell>
+                                <TableCell className="text-xs">{paymentModeLabel(r.method)}{r.reference ? ` · ${r.reference}` : ''}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>
@@ -3081,12 +3185,42 @@ const Admin = () => {
           <Dialog open={recordingPaymentScheme !== null} onOpenChange={(open) => { if (!open) setRecordingPaymentScheme(null); }}>
             <DialogContent className="max-w-sm">
               <DialogHeader>
-                <DialogTitle className="font-serif">Record Collection</DialogTitle>
+                <DialogTitle className="font-serif">Record a payment at the shop</DialogTitle>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <p className="text-sm text-muted-foreground">
+                  {recordingPaymentScheme?.holderName && <>{recordingPaymentScheme.holderName} · </>}
                   Passbook: {recordingPaymentScheme?.passbookNumber || 'Pending — this will be the first payment'}
+                  <span className="block text-xs">The entry goes into the customer's passbook and they get the usual payment message.</span>
                 </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="record-payment-method">Paid by</Label>
+                    <Select
+                      value={recordPaymentForm.method}
+                      onValueChange={(v) => setRecordPaymentForm({ ...recordPaymentForm, method: v as typeof recordPaymentForm.method })}
+                    >
+                      <SelectTrigger id="record-payment-method" className="mt-1"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="CASH">Cash</SelectItem>
+                        <SelectItem value="UPI">UPI</SelectItem>
+                        <SelectItem value="CARD">Card</SelectItem>
+                        <SelectItem value="BANK">Bank transfer</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="record-payment-reference">Reference (optional)</Label>
+                    <Input
+                      id="record-payment-reference"
+                      className="mt-1"
+                      maxLength={100}
+                      placeholder={recordPaymentForm.method === 'CASH' ? 'Receipt book no.' : 'UPI / transaction ID'}
+                      value={recordPaymentForm.reference}
+                      onChange={(e) => setRecordPaymentForm({ ...recordPaymentForm, reference: e.target.value })}
+                    />
+                  </div>
+                </div>
                 <div>
                   <Label htmlFor="record-payment-amount">Amount (₹)</Label>
                   <Input
@@ -3130,12 +3264,14 @@ const Admin = () => {
                       data: {
                         amount: Number(recordPaymentForm.amount),
                         materialRate: recordPaymentForm.materialRate ? Number(recordPaymentForm.materialRate) : undefined,
+                        method: recordPaymentForm.method,
+                        ...(recordPaymentForm.reference.trim() && { reference: recordPaymentForm.reference.trim() }),
                       },
                     });
                   }}
                   disabled={recordSavingsPaymentMutation.isPending || !recordPaymentForm.amount}
                 >
-                  {recordSavingsPaymentMutation.isPending ? 'Recording...' : 'Record Collection'}
+                  {recordSavingsPaymentMutation.isPending ? 'Recording...' : 'Add to passbook'}
                 </Button>
               </div>
             </DialogContent>
@@ -3757,11 +3893,28 @@ const Admin = () => {
                   </DialogContent>
                 </Dialog>
               </div>
+              {(() => {
+                const today = daySummary(rateChanges, istToday());
+                return (
+                  <div className="mb-4 rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+                    <span className="font-medium">Today: </span>
+                    {today.length === 0
+                      ? 'no rate saved yet.'
+                      : today.map((m, i) => (
+                          <span key={m.metal}>
+                            {i > 0 && ' · '}
+                            {m.metal} changed {m.count} {m.count === 1 ? 'time' : 'times'} ({m.times.join(', ')})
+                          </span>
+                        ))}
+                    <span className="block text-xs text-muted-foreground">Customers see the latest rate; every change is listed below.</span>
+                  </div>
+                );
+              })()}
               {ratesError ? (
                 <ApiErrorState message="Failed to load silver rates from API" />
               ) : (
                 <DataGrid
-                  rows={rateChanges}
+                  rows={countedRateChanges}
                   getRowId={(r) => r.id}
                   loading={ratesLoading || rateChangesLoading}
                   searchPlaceholder="Search rates…"
@@ -3774,6 +3927,10 @@ const Admin = () => {
                     },
                     { headerName: 'Rate for', field: 'date', valueFormatter: (c) => shortDate(c.value) },
                     { headerName: 'Metal', colId: 'metal', valueGetter: (c) => (c.data?.metal === 'GOLD' ? `Gold ${c.data?.karat ?? 22}K` : 'Silver') },
+                    {
+                      headerName: 'Change', colId: 'changeNo', maxWidth: 140,
+                      valueGetter: (c) => (c.data ? `${c.data.changeNo} of ${c.data.changesThatDay}` : ''),
+                    },
                     { headerName: 'Rate / g', field: 'ratePerGram', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
                     { headerName: 'Rate / kg', field: 'ratePerKg', type: 'numericColumn', valueFormatter: (c) => inr(c.value) },
                     { headerName: 'Updated by', field: 'updatedBy', valueFormatter: (c) => c.value || '—' },
@@ -3786,6 +3943,7 @@ const Admin = () => {
           {/* ═══════ SHIPPING CONFIG ═══════ */}
           <TabsContent value="shipping">
             <div className="space-y-6">
+              {role === 'admin' && <RewardsSettingsCard />}
               {/* Zone-based Delivery Charges */}
               <Card className="p-6">
                 <h2 className="font-serif text-xl font-semibold mb-1">Delivery Charges</h2>
@@ -4253,6 +4411,9 @@ const Admin = () => {
           {/* ═══════ INVENTORY MANAGER ═══════ */}
           <TabsContent value="inventory">
             {role === 'admin' && <InventoryPanel />}
+          </TabsContent>
+          <TabsContent value="purchases">
+            {role === 'admin' && activeTab === 'purchases' && <PurchasesPanel products={allProducts} />}
           </TabsContent>
           {/* ═══════ THEME CUSTOMIZATION ═══════ */}
           <TabsContent value="theme">

@@ -224,7 +224,7 @@ const ProductDetail = () => {
     <div className="min-h-screen pt-24 pb-16">
       <Seo
         title={product.name}
-        description={(product.description || `${product.name} — BIS-hallmarked silver from KV Silver Zone.`).slice(0, 160)}
+        description={(product.description || `${product.name} — silver from KV Silver Zone.`).slice(0, 160)}
         image={product.image?.startsWith('http') ? product.image : undefined}
         type="product"
       />
@@ -499,7 +499,7 @@ const ProductDetail = () => {
             <div className="grid grid-cols-2 gap-4 pt-6 border-t border-border">
               <div className="flex items-center gap-2">
                 <Shield className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground">BIS Hallmarked</span>
+                <span className="text-xs text-muted-foreground">Weight Verified</span>
               </div>
               <div className="flex items-center gap-2">
                 <Truck className="h-4 w-4 text-muted-foreground" />
@@ -620,7 +620,6 @@ const ProductDetail = () => {
               <div>
                 <h3 className="font-serif text-lg font-semibold mb-2">Certification</h3>
                 <ul className="text-sm text-muted-foreground space-y-2">
-                  <li>• All products are BIS Hallmarked for purity assurance</li>
                   <li>• Certificate of authenticity included with every purchase</li>
                   <li>• Weight verification guarantee</li>
                   <li>• Buyback available at prevailing silver rates</li>

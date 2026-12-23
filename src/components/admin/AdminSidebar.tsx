@@ -11,6 +11,7 @@ import {
   Menu,
   Package,
   Palette,
+  Receipt,
   ShoppingCart,
   SlidersHorizontal,
   Store,
@@ -54,6 +55,7 @@ export const ADMIN_MENU: { group: string; items: AdminMenuItem[] }[] = [
     items: [
       { tab: 'products', label: 'Products', icon: Package },
       { tab: 'inventory', label: 'Inventory', icon: ClipboardList, adminOnly: true },
+      { tab: 'purchases', label: 'Purchases', icon: Receipt, adminOnly: true },
       { tab: 'filters', label: 'Shop Filters', icon: SlidersHorizontal },
     ],
   },

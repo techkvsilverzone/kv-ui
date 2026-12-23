@@ -157,7 +157,7 @@ const Offers = () => {
             {[
               { icon: Clock, label: 'Limited Period', desc: 'All offers are time-sensitive' },
               { icon: Tag, label: 'Genuine Discounts', desc: 'No hidden markups, real savings' },
-              { icon: Sparkles, label: 'BIS Hallmarked', desc: 'Purity guaranteed on all pieces' },
+              { icon: Sparkles, label: 'Weight Verified', desc: 'Every piece weighed before billing' },
             ].map(({ icon: Icon, label, desc }) => (
               <div key={label} className="flex flex-col items-center gap-2">
                 <Icon className="h-5 w-5 text-muted-foreground" strokeWidth={1.5} />

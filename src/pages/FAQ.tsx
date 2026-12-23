@@ -24,11 +24,6 @@ const faqData: FAQCategory[] = [
           'Silver means the piece contains 92.5% pure silver and 7.5% other metals (usually copper) for added strength and durability. This is the international standard for high-quality silver jewelry. All KV Silver Zone products meet this standard.',
       },
       {
-        question: 'What is BIS Hallmarking?',
-        answer:
-          'BIS (Bureau of Indian Standards) Hallmarking is the official Indian certification for precious metals. A BIS hallmark guarantees the purity of the silver as declared. All products sold by KV Silver Zone are BIS Hallmarked, ensuring you get exactly what you pay for.',
-      },
-      {
         question: 'Do I receive a Certificate of Authenticity?',
         answer:
           'Yes. Every purchase from KV Silver Zone comes with a Certificate of Authenticity, which includes the product details, weight, purity, and our verification seal. This document also supports buy-back and exchange claims.',
@@ -220,6 +215,10 @@ const FAQ = () => {
                 <a href="tel:+918825649680" className="flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors">
                   <Phone className="h-3.5 w-3.5" strokeWidth={1.5} />
                   (+91) 88256 49680
+                </a>
+                <a href="tel:+919092224666" className="flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors">
+                  <Phone className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  (+91) 90922 24666
                 </a>
                 <a href="mailto:kvszchennai@gmail.com" className="flex items-center gap-2 text-xs text-muted-foreground hover:text-primary transition-colors">
                   <Mail className="h-3.5 w-3.5" strokeWidth={1.5} />

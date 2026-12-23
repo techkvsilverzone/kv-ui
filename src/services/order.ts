@@ -49,6 +49,19 @@ export interface Order {
   saleLocation?: string | null;
   /** Null for a walk-in in-store sale with no customer account. */
   userId?: string | { _id: string; name: string; email: string } | null;
+  /** ESTIMATE = an in-store sale billed without GST (EST-… number); INVOICE otherwise. */
+  billType: 'INVOICE' | 'ESTIMATE';
+  /** Buyer's PAN (individual) or GSTIN (company), required on bills above ₹50,000. */
+  buyer?: BuyerTaxId | null;
+  /** Wallet balance spent on the order; the rest was paid by paymentMethod. */
+  walletAmount: number;
+}
+
+export interface BuyerTaxId {
+  type: 'INDIVIDUAL' | 'COMPANY';
+  pan?: string | null;
+  gstin?: string | null;
+  company?: string | null;
 }
 
 export interface CreateOrderPayload {
@@ -87,6 +100,9 @@ export const normalizeOrder = (raw: any): Order => {
     ...raw,
     id: raw.id || raw._id,
     channel: raw.channel === 'OFFLINE' ? 'OFFLINE' : 'ONLINE',
+    billType: raw.billType === 'ESTIMATE' ? 'ESTIMATE' : 'INVOICE',
+    buyer: raw.buyer ?? null,
+    walletAmount: Number(raw.walletAmount ?? 0),
     items,
     subtotal: Number(raw.subtotal) || items.reduce((sum, i) => sum + i.price * i.quantity, 0),
     couponDiscount: Number(raw.couponDiscount ?? 0),
@@ -119,6 +135,11 @@ export const orderService = {
   getMyOrders: async (): Promise<Order[]> => {
     const orders = await api.get<Order[]>('/orders/me');
     return orders.map(normalizeOrder);
+  },
+
+  /** An order from a signed WhatsApp/email link (`<id>_<token>`), no sign-in needed. */
+  getSharedOrder: async (key: string): Promise<Order> => {
+    return normalizeOrder(await api.get<Order>(`/public/orders/${encodeURIComponent(key)}`));
   },
 
   resendConfirmation: async (orderId: string): Promise<{ success: boolean; message?: string }> => {

@@ -21,6 +21,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import PrintInvoiceButton from '@/components/admin/PrintInvoiceButton';
+import BuyerTaxIdFields from '@/components/BuyerTaxIdFields';
+import { BUYER_ID_THRESHOLD, EMPTY_BUYER, buyerTaxIdErrors, toBuyerPayload, type BuyerTaxIdForm } from '@/lib/buyerTaxId';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -79,6 +81,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
   const [couponDraft, setCouponDraft] = useState('');
   const [coupon, setCoupon] = useState('');
   const [withoutGst, setWithoutGst] = useState(false);
+  const [buyer, setBuyer] = useState<BuyerTaxIdForm>(EMPTY_BUYER);
   const [completed, setCompleted] = useState<Order | null>(null);
 
   const forSale = useMemo(() => products.filter((p) => !p.isGiftVoucher), [products]);
@@ -110,6 +113,10 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
   const phoneInvalid = customer.phone.trim() !== '' && !/^[6-9]\d{9}$/.test(phoneDigits);
   const knownCustomer = phoneDigits.length === 10 ? customers.find((c) => digitsOf(c.phone) === phoneDigits) : undefined;
   const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
+  const needsBuyerId = (quote.data?.grandTotal ?? 0) > BUYER_ID_THRESHOLD;
+  const buyerErrors = buyerTaxIdErrors(buyer, needsBuyerId);
+  const buyerInvalid = Object.keys(buyerErrors).length > 0;
+  const billWord = withoutGst ? 'Estimate' : 'Invoice';
 
   const sale = useMutation({
     mutationFn: () =>
@@ -117,6 +124,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
         items,
         paymentMethod,
         withoutGst,
+        buyer: toBuyerPayload(buyer),
         ...(coupon && { couponCode: coupon }),
         ...(saleLocation.trim() && { saleLocation: saleLocation.trim() }),
         customer: { name: (customer.name.trim() || knownCustomer?.name) ?? '', phone: phoneDigits, address: customer.address.trim() },
@@ -131,7 +139,10 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
       void queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-inventory-stock'] });
-      toast({ title: 'Sale recorded', description: `Invoice ${order.invoiceNumber} · ${formatPrice(order.totalAmount)}` });
+      toast({
+        title: 'Sale recorded',
+        description: `${order.billType === 'ESTIMATE' ? 'Estimate' : 'Invoice'} ${order.invoiceNumber} · ${formatPrice(order.totalAmount)}`,
+      });
     },
     onError: (error) =>
       toast({
@@ -162,6 +173,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
     setCoupon('');
     setCouponDraft('');
     setWithoutGst(false);
+    setBuyer(EMPTY_BUYER);
     setPaymentMethod('cash');
     setCompleted(null);
     setTimeout(() => searchRef.current?.focus(), 0);
@@ -170,7 +182,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
   if (completed) {
     const phone = digitsOf(completed.shippingAddress?.phone) || phoneDigits;
     const message =
-      `Thank you for shopping at KV Silver Zone! Your invoice ${completed.invoiceNumber} for ` +
+      `Thank you for shopping at KV Silver Zone! Your ${completed.billType === 'ESTIMATE' ? 'estimate' : 'invoice'} ${completed.invoiceNumber} for ` +
       `${formatPrice(completed.totalAmount)} is ready. We look forward to seeing you again.`;
     return (
       <Card className="mx-auto max-w-lg p-8 text-center">
@@ -178,7 +190,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
         <h2 className="mt-3 font-serif text-2xl font-semibold">Sale recorded</h2>
         <p className="mt-2 text-3xl font-bold">{formatPrice(completed.totalAmount)}</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Invoice <span className="font-medium text-foreground">{completed.invoiceNumber}</span> ·{' '}
+          {completed.billType === 'ESTIMATE' ? 'Estimate' : 'Invoice'} <span className="font-medium text-foreground">{completed.invoiceNumber}</span> ·{' '}
           {PAYMENT_METHODS.find((m) => m.value === completed.paymentMethod)?.label}
         </p>
         <p className="mt-1 text-xs text-muted-foreground">Stock has been reduced and the sale is listed under Orders.</p>
@@ -430,10 +442,18 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
         <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
           <Label htmlFor="sale-without-gst" className="cursor-pointer">
             Bill without GST
-            <span className="block text-xs font-normal text-muted-foreground">No GST is added to this sale.</span>
+            <span className="block text-xs font-normal text-muted-foreground">
+              No GST is added; an Estimate (EST-…) is issued instead of a tax invoice.
+            </span>
           </Label>
           <Switch id="sale-without-gst" checked={withoutGst} onCheckedChange={setWithoutGst} />
         </div>
+
+        {(needsBuyerId || buyer.pan || buyer.gstin) && (
+          <div className="mt-3 rounded-lg border px-3 py-3">
+            <BuyerTaxIdFields value={buyer} onChange={setBuyer} errors={needsBuyerId || buyer.pan || buyer.gstin ? buyerErrors : {}} idPrefix="sale-buyer" />
+          </div>
+        )}
 
         {lines.length > 0 && (
           <div className="mt-4 space-y-1.5 rounded-lg bg-muted/50 p-3 text-sm" aria-live="polite">
@@ -452,7 +472,7 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
                   </div>
                 )}
                 <div className="flex justify-between"><span className="text-muted-foreground">{withoutGst ? 'GST (not billed)' : `GST (${quote.data.gstPercent}%)`}</span><span>{formatPrice(quote.data.taxAmount)}</span></div>
-                <div className="flex justify-between border-t pt-2 text-lg font-bold"><span>Total</span><span>{formatPrice(quote.data.grandTotal)}</span></div>
+                <div className="flex justify-between border-t pt-2 text-lg font-bold"><span>{withoutGst ? 'Estimate total' : 'Total'}</span><span>{formatPrice(quote.data.grandTotal)}</span></div>
               </>
             )}
           </div>
@@ -461,10 +481,10 @@ export default function OfflineSalePanel({ products, customers = [] }: { product
         <Button
           className="mt-4 h-14 w-full text-base"
           size="lg"
-          disabled={lines.length === 0 || !quote.data || quote.isError || quote.isFetching || phoneInvalid || sale.isPending}
+          disabled={lines.length === 0 || !quote.data || quote.isError || quote.isFetching || phoneInvalid || buyerInvalid || sale.isPending}
           onClick={() => sale.mutate()}
         >
-          {sale.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : `Complete sale${quote.data && lines.length ? ` · ${formatPrice(quote.data.grandTotal)}` : ''}`}
+          {sale.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : `Complete sale · ${billWord}${quote.data && lines.length ? ` · ${formatPrice(quote.data.grandTotal)}` : ''}`}
         </Button>
       </Card>
     </div>

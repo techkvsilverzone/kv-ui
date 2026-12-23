@@ -48,8 +48,7 @@ const TermsConditions = () => (
         </p>
         <p>
           Product images are representative. Slight variations in color, finish, or texture may exist due to
-          photography lighting and screen calibration. All silver products are BIS Hallmarked (Silver
-          unless stated otherwise).
+          photography lighting and screen calibration.
         </p>
         <p>
           Weight mentioned is gross weight. Net metal weight may differ based on making charges and ornament design.
@@ -135,7 +134,7 @@ const TermsConditions = () => (
         </p>
         <p>
           We encourage resolution through our customer support team before initiating any formal proceedings.
-          Reach us at kvszchennai@gmail.com or (+91) 88256 49680.
+          Reach us at kvszchennai@gmail.com, (+91) 88256 49680 or (+91) 90922 24666.
         </p>
       </Section>
 
@@ -154,6 +153,8 @@ const TermsConditions = () => (
           <a href="mailto:kvszchennai@gmail.com" className="text-primary hover:underline">kvszchennai@gmail.com</a>
           {' '}·{' '}
           <a href="tel:+918825649680" className="text-primary hover:underline">(+91) 88256 49680</a>
+          {' '}·{' '}
+          <a href="tel:+919092224666" className="text-primary hover:underline">(+91) 90922 24666</a>
         </p>
       </div>
     </div>
