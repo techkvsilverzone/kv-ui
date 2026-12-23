@@ -82,6 +82,12 @@ export const adminService = {
     return { ...stats, recentOrders: (stats.recentOrders ?? []).map(normalizeOrder) };
   },
 
+  /** Owner (2026-12-23): add a customer at the shop (email optional; they sign in with a mobile code). */
+  addCustomer: async (payload: { name: string; phone: string; email?: string }): Promise<User> => {
+    const u = await api.post<User>('/admin/customers', payload);
+    return { ...u, id: u.id || (u as any)._id || '' };
+  },
+
   getAllUsers: async (): Promise<User[]> => {
     const users = await api.get<User[]>('/admin/users');
     return users.map(u => ({ ...u, id: u.id || (u as any)._id || '' }));

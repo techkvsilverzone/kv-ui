@@ -12,7 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { orderService } from '@/services/order';
 import { savingsService } from '@/services/savings';
-import { validateForm, profileSchema, mobileInput } from '@/lib/validation';
+import { validateForm, profileSchema, mobileInput, isPlaceholderEmail } from '@/lib/validation';
 import type { PhoneVerificationDispatch } from '@/services/auth';
 import Seo from '@/components/Seo';
 import { walletService, WALLET_KIND_LABELS } from '@/services/wallet';
@@ -22,7 +22,7 @@ const Profile = () => {
   const { toast } = useToast();
   const [profileData, setProfileData] = useState({
     name: user?.name || '',
-    email: user?.email || '',
+    email: isPlaceholderEmail(user?.email) ? '' : user?.email || '',
     phone: user?.phone || '',
     address: user?.address || '',
     dateOfBirth: user?.dateOfBirth ? user.dateOfBirth.slice(0, 10) : '',
@@ -88,9 +88,11 @@ const Profile = () => {
   }
 
   const handleUpdateProfile = async () => {
+    // A shop-added customer without an email keeps the stand-in address until they type one.
+    const email = profileData.email.trim() || (isPlaceholderEmail(user?.email) ? user!.email : '');
     const result = validateForm(profileSchema, {
       name: profileData.name,
-      email: profileData.email,
+      email,
       phone: profileData.phone,
     });
     if (!result.success) {
@@ -102,6 +104,7 @@ const Profile = () => {
     const { dateOfBirth, anniversaryDate, ...rest } = profileData;
     const success = await updateProfile({
       ...rest,
+      email,
       ...(dateOfBirth ? { dateOfBirth } : {}),
       ...(anniversaryDate ? { anniversaryDate } : {}),
     });

@@ -22,6 +22,7 @@ import {
   History,
   ArrowLeft,
   PiggyBank,
+  UserPlus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -90,6 +91,8 @@ import PurchasesPanel from '@/components/admin/PurchasesPanel';
 import NewProductPurchaseBillFields, { EMPTY_PRODUCT_BILL, productBillError, toProductBill } from '@/components/admin/NewProductPurchaseBillFields';
 import CustomerWalletDialog from '@/components/admin/CustomerWalletDialog';
 import EnrolSchemeDialog from '@/components/admin/EnrolSchemeDialog';
+import AddCustomerDialog from '@/components/admin/AddCustomerDialog';
+import { isPlaceholderEmail } from '@/lib/validation';
 import { Badge } from '@/components/ui/badge';
 
 /** Human-readable labels for the savings scheme catalog's `SchemeType` values. */
@@ -456,6 +459,7 @@ const Admin = () => {
   // Edit user modal state
   const [walletCustomer, setWalletCustomer] = useState<{ id: string; name: string } | null>(null);
   const [enrolCustomer, setEnrolCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [showAddCustomer, setShowAddCustomer] = useState(false);
   const [editingUser, setEditingUser] = useState<{ id: string; name: string; email: string; phone?: string; city?: string; isAdmin?: boolean } | null>(null);
   const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', city: '', referredByPhone: '' });
 
@@ -2238,6 +2242,7 @@ const Admin = () => {
 
           <CustomerWalletDialog customer={walletCustomer} onClose={() => setWalletCustomer(null)} />
           <EnrolSchemeDialog customer={enrolCustomer} onClose={() => setEnrolCustomer(null)} />
+          <AddCustomerDialog open={showAddCustomer} onClose={() => setShowAddCustomer(false)} onEnrol={setEnrolCustomer} />
 
           <TabsContent value="in-store-sale">
             <OfflineSalePanel products={allProducts} customers={allUsers} />
@@ -2256,9 +2261,14 @@ const Admin = () => {
                   searchPlaceholder="Search name, email, phone…"
                   exportName="kv-customers"
                   emptyText="No customers found."
+                  toolbar={
+                    <Button size="sm" onClick={() => setShowAddCustomer(true)}>
+                      <UserPlus className="mr-1 h-4 w-4" /> Add customer
+                    </Button>
+                  }
                   columns={[
                     { headerName: 'Name', field: 'name', minWidth: 160 },
-                    { headerName: 'Email', field: 'email', minWidth: 200 },
+                    { headerName: 'Email', field: 'email', minWidth: 200, valueFormatter: (c) => (isPlaceholderEmail(c.value) ? '—' : c.value) },
                     { headerName: 'Phone', field: 'phone', valueFormatter: (c) => c.value || '—' },
                     { headerName: 'City', field: 'city', valueFormatter: (c) => c.value || '—' },
                     {

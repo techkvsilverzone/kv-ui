@@ -83,6 +83,9 @@ export const contactSchema = z.object({
   message: z.string().trim().min(10, 'Please enter at least 10 characters'),
 });
 
+/** Customers the shop added without an email carry `<mobile>@no-email.invalid` (kv-api utils/email.ts). */
+export const isPlaceholderEmail = (email?: string | null) => String(email ?? '').toLowerCase().endsWith('@no-email.invalid');
+
 export const profileSchema = z.object({
   name: nameSchema,
   email: emailSchema,
